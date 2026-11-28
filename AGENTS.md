@@ -7,8 +7,9 @@
 - `peers.json.gz` is generated data, fetched and gunzipped in-browser with `DecompressionStream`. `processing-history.csv` is not referenced by any code.
 
 ## Commands
-- `npm run dev` — serves on `http://127.0.0.1:8788` via `wrangler pages dev .`; there is no `wrangler.toml`, the compatibility date comes from the script.
+- `npm run dev` — serves on `http://127.0.0.1:8788` via `wrangler pages dev .`; `wrangler.toml` sets the Pages output directory and compatibility date.
 - `npm run deploy` — uploads the static root to a Cloudflare Pages project named `zeta-vision-chat` (`wrangler login` first). No build step; `.cfignore` keeps dev files out. Set `OPENROUTER_API_KEY` / `NVIDIA_API_KEY` / `GROQ_API_KEY` as Pages secrets for server-side key fallback.
+- `wrangler.toml` declares `pages_build_output_dir = "."` so the repo is recognised as Pages, not a Worker. If Cloudflare's Git build runs `npx wrangler deploy`, change the project's **Deploy command** to `npx wrangler pages deploy . --project-name zeta-vision-chat` (Build command empty, root `/`).
 - `npm run typecheck` — checks two separate projects: root `tsconfig.json` covers `tools/**/*.ts`, `functions/tsconfig.json` covers Pages functions. It does **not** check the inline JS in `index.html`.
 - `npm run build:peers` — rebuilds `peers.json.gz`. Source XLSX defaults to a hardcoded path outside the repo (`C:\Users\x1-ca\Downloads\ticker_full_dataset_v2.xlsx`); pass the path as `argv[2]` if absent. German regional exchanges and pink sheets are deliberately excluded.
 - `npm run build:chartsheet` — regenerates `vendor/chartsheet.web.js` (esbuild IIFE of chartsheet with Node-Buffer calls rewritten for browsers). Run after changing `tools/build-chartsheet.mjs` or upgrading chartsheet; the generated file is committed because the app has no build step.
