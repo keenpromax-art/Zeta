@@ -1,0 +1,18 @@
+{
+  "name": "Zeta — Vision Chat",
+  "short_name": "Zeta",
+  "description": "Vision-first AI work chat. Paste any image — report, screenshot, diagram, handwritten notes — and work with it.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

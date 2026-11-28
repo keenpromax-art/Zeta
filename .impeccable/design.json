@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-20T00:00:00Z",
+  "title": "Design System: Zeta — Vision Chat",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Action Blue",
+        "canonical": "#2f6fff",
+        "tonalRamp": ["#0d1830", "#152247", "#1d3263", "#244480", "#3562b4", "#4b8bff", "#7fb0ff", "#d6e6ff"]
+      },
+      "neutral-bg": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#0a0a0a",
+        "tonalRamp": ["#0a0a0a", "#141414", "#1f1f1f", "#2f2f2f", "#3a3a3a", "#525252", "#8f8f8f", "#ececec"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#2f2f2f",
+        "tonalRamp": ["#141414", "#1f1f1f", "#292929", "#2f2f2f", "#3a3a3a", "#454545", "#5a5a5a", "#8f8f8f"]
+      }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "Body", "purpose": "Conversation text and assistant prose." },
+      "title": { "displayName": "Title", "purpose": "Top-bar conversation name." },
+      "label": { "displayName": "Label", "purpose": "Sidebar sections and hints." },
+      "code": { "displayName": "Code", "purpose": "Fenced code cards." }
+    },
+    "shadows": [
+      { "name": "none", "value": "none", "purpose": "Depth is tonal; no decorative shadows." }
+    ],
+    "motion": [
+      { "name": "state", "value": "140ms ease", "purpose": "Hover and focus changes only." },
+      { "name": "plate-sweep", "value": "1.5s cubic-bezier(.16,1,.3,1)", "purpose": "One-shot light sweep on an attached image." }
+    ],
+    "breakpoints": [
+      { "name": "drawer", "value": "860px" },
+      { "name": "compact", "value": "520px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Blue voice/send control and Save in settings.",
+      "html": "<button class=\"ds-btn-primary\">SAVE</button>",
+      "css": ".ds-btn-primary{background:#2f6fff;border:0;border-radius:999px;color:#fff;padding:6px 16px;font:500 13px ui-sans-serif,system-ui,sans-serif}.ds-btn-primary:hover{background:#3b7bff}.ds-btn-primary:focus-visible{outline:2px solid #74a4ff;outline-offset:3px}"
+    },
+    {
+      "name": "Sidebar Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Primary rail action with outline icon.",
+      "html": "<button class=\"ds-nav-item\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"><path d=\"M12 5v14M5 12h14\"/></svg> New chat</button>",
+      "css": ".ds-nav-item{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:8px;color:#ececec;background:transparent;font:400 13.5px ui-sans-serif,system-ui,sans-serif;transition:background .12s}.ds-nav-item:hover{background:#1f1f1f}.ds-nav-item:focus-visible{outline:2px solid #74a4ff;outline-offset:2px}"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "refersTo": "composer",
+      "description": "Single pill holding input and controls.",
+      "html": "<div class=\"ds-composer\"><span>+</span><input placeholder=\"Ask Zeta\"><button class=\"ds-send\">↗</button></div>",
+      "css": ".ds-composer{display:flex;align-items:center;gap:8px;background:#2f2f2f;border-radius:20px;padding:8px 10px}.ds-composer input{flex:1;background:transparent;border:0;color:#ececec;font:400 15px ui-sans-serif,system-ui,sans-serif;outline:none}.ds-composer input::placeholder{color:#b0b0b0}.ds-send{width:32px;height:32px;border:0;border-radius:50%;background:#2f6fff;color:#fff}"
+    },
+    {
+      "name": "Code Card",
+      "kind": "card",
+      "refersTo": "code-card",
+      "description": "Grey container for fenced code with language header.",
+      "html": "<div class=\"ds-code-card\"><div class=\"ds-code-head\">&lt;/&gt; text <button>Copy</button></div><pre><code>const x = 1;</code></pre></div>",
+      "css": ".ds-code-card{background:#2f2f2f;border-radius:18px;padding:14px 16px 16px;overflow:hidden}.ds-code-head{display:flex;justify-content:space-between;color:#c4c4c4;font:400 12px ui-monospace,monospace;margin-bottom:12px}.ds-code-card pre{margin:0;overflow:auto;max-height:360px}.ds-code-card code{font:400 12.5px/1.5 ui-monospace,monospace;color:#ededed}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Empty-state prompt suggestion.",
+      "html": "<button class=\"ds-chip\">Summarize a page</button>",
+      "css": ".ds-chip{background:transparent;color:#cfcfcf;border:1px solid #1f1f1f;border-radius:999px;padding:8px 15px;font:400 12.5px ui-sans-serif,system-ui,sans-serif}.ds-chip:hover{background:#1f1f1f;border-color:#3a3a3a}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Familiar Desk",
+    "overview": "A working chat surface built from the vocabulary people already know: a narrow left rail of grouped conversations, a quiet top bar, a centered reading column, and a single pill-shaped composer. The user-pinned reference is the category standard, executed at full fidelity. Everything is near-black or neutral grey; blue appears only for links, the primary action, and selected text. Structure is conveyed by tonal steps, hairlines, and generous left alignment. The product name stays Zeta.",
+    "keyCharacteristics": [
+      "260px sidebar with New chat, Recents, and an account row.",
+      "48px top bar with title on the left and utility actions on the right.",
+      "768px centered thread; answers are unboxed prose and user turns are grey bubbles.",
+      "Code lives in a grey card with a language header and copy control.",
+      "Composer is a rounded #2f2f2f pill with plus, input, Think, mic and blue voice button."
+    ],
+    "rules": [
+      { "name": "The Grey-First Rule", "body": "Blue marks action and navigation only; content surfaces are grey.", "section": "colors" },
+      { "name": "The No-Micro-Type Rule", "body": "Nothing meaningful is under 12px.", "section": "typography" }
+    ],
+    "dos": [
+      "Do keep the composer as the only large rounded surface at the bottom.",
+      "Do use tonal steps before adding borders.",
+      "Do keep blue for actions, links and focus only."
+    ],
+    "donts": [
+      "Don't add gradient text, decorative glows, or kicker labels.",
+      "Don't rebrand the product as ChatGPT or copy its logo/mark.",
+      "Don't shrink meaningful text below 12px."
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+*.log
+wrangler.log
+tools/
+test-*.xlsx
+India_State_Crop_Area_Production_Yield_5Years.xlsx
+processing-history.csv
+PLAN.md
+STATUS.md

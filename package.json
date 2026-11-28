@@ -1,0 +1,25 @@
+{
+  "name": "zeta-vision-chat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vision-first AI study chat PWA",
+  "scripts": {
+    "dev": "wrangler pages dev . --compatibility-date=2026-11-19",
+    "deploy": "wrangler pages deploy . --project-name zeta-vision-chat",
+    "typecheck": "tsc -p tsconfig.json && tsc -p functions/tsconfig.json",
+    "check:js": "node tools/check-js.mjs",
+    "build:peers": "tsx tools/build-peers.ts",
+    "build:chartsheet": "node tools/build-chartsheet.mjs",
+    "cf:types": "wrangler types --path=./functions/types.d.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "chartsheet": "^0.3.2",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.169.0",
+    "xlsx": "^0.18.5"
+  }
+}
