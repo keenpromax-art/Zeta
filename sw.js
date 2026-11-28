@@ -1,4 +1,4 @@
-const CACHE = 'zeta-v43';
+const CACHE = 'zeta-v44';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icons/icon.svg', '/vendor/chartsheet.web.js'];
 
 self.addEventListener('install', (event) => {

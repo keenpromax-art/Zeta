@@ -683,7 +683,7 @@ body.drag-over #composerWrap::after {
 <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-label="Settings">
   <div class="modal" tabindex="-1">
     <h2>Settings</h2>
-    <div class="sub">Vision-capable models. Your keys stay in this browser (localStorage) and are sent only to your /api/chat relay.</div>
+    <div class="sub">Vision-capable models. Your keys stay in this browser (localStorage). With Direct API mode they go straight to the provider; otherwise they go to your /api/chat relay.</div>
 
     <div class="field">
       <label>Provider</label>
@@ -720,6 +720,11 @@ body.drag-over #composerWrap::after {
     <div class="field">
       <label class="check-label" for="jsonModeToggle"><input type="checkbox" id="jsonModeToggle"> JSON mode — no streamed response</label>
       <div class="hint">Sends one ordinary JSON request and waits for the full answer. Use this when a network filter blocks event streams; if streaming fails, Zeta also retries this way automatically and reroutes to another configured provider.</div>
+    </div>
+
+    <div class="field">
+      <label class="check-label" for="directApiToggle"><input type="checkbox" id="directApiToggle"> Direct API mode — no Cloudflare relay</label>
+      <div class="hint">Calls the model provider straight from this browser with your key (stored only in localStorage). Use this on a static host with no /api/* functions. Live finance lookups are unavailable in this mode; DCF models use editable starter inputs instead.</div>
     </div>
 
     <div class="modal-foot">
@@ -950,6 +955,7 @@ function defaultSettings() {
     system: DEFAULT_SYSTEM,
     ocr: true,
     jsonMode: false,
+    directApi: false,
     deepThink: false,
   };
 }
@@ -1011,6 +1017,7 @@ function syncSettingsForm() {
   els.systemPromptInput.value = s.system;
   document.getElementById('ocrToggle').checked = s.ocr !== false;
   document.getElementById('jsonModeToggle').checked = s.jsonMode === true;
+  document.getElementById('directApiToggle').checked = s.directApi === true;
   els.testResult.textContent = '';
   els.testResult.className = '';
 }
@@ -1059,6 +1066,7 @@ function readSettingsForm() {
   s.system = els.systemPromptInput.value.trim() || DEFAULT_SYSTEM;
   s.ocr = document.getElementById('ocrToggle').checked;
   s.jsonMode = document.getElementById('jsonModeToggle').checked;
+  s.directApi = document.getElementById('directApiToggle').checked;
   return s;
 }
 
@@ -2120,6 +2128,17 @@ function moneyShort(v) {
   if (a >= 1e6) return (n / 1e6).toFixed(2) + 'M';
   if (a >= 1e3) return (n / 1e3).toFixed(1) + 'K';
   return n.toLocaleString();
+}
+
+function starterFinance(label) {
+  const ticker = String(label || 'MODEL').toUpperCase().replace(/[^A-Z0-9.]/g, '').slice(0, 12) || 'MODEL';
+  return {
+    ticker, name: String(label || 'Custom model'), resolved: true, exchange: null, currency: 'INR',
+    price: 100, marketCap: 1000000000, beta: 1, eps: 5, revenue: 1000000000, freeCashflow: 100000000,
+    operatingCashflow: 150000000, grossProfit: 350000000, pe: 20,
+    fiftyTwoWeekLow: 80, fiftyTwoWeekHigh: 140, period: 'annual', statementType: 'financials',
+    statements: { income: { type: 'income', period: 'annual', periods: [], lines: [] } },
+  };
 }
 
 async function fetchFinance(cmd) {
@@ -4578,6 +4597,10 @@ async function sendMessage() {
         });
       } catch (err) { showToast('Model lookup failed: ' + err.message); }
     }
+    if (!fin && (modelCmd.kind === 'dcf' || modelCmd.kind === 'operating') && modelWriterReady()) {
+      fin = starterFinance(modelCmd.ticker || modelCmd.q || 'MODEL');
+      showToast('Live finance data is unavailable — using editable starter inputs.');
+    }
     if (modelCmd.kind === 'comps' && fin && (!Array.isArray(financeData) && !(financeData && financeData.companies))) {
       const extra = await Promise.allSettled((modelCmd.companies || []).slice(1).map((c) => fetchFinance({ statement: 'quote', period: 'annual', ticker: c.ticker || undefined, q: c.q || undefined, alts: [] })));
       const others = extra.filter((r) => r.status === 'fulfilled').map((r) => r.value);
@@ -4675,18 +4698,35 @@ async function sendMessage() {
   if (workbook && workbook.plan && !workbook.plan.static) openModelEditor(assistantMsg.id);
 }
 
+const DIRECT_CHAT_URL = {
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  nvidia: 'https://integrate.api.nvidia.com/v1/chat/completions',
+  groq: 'https://api.groq.com/openai/v1/chat/completions',
+};
+async function chatFetch(body, signal) {
+  if (state.settings.directApi) {
+    const provider = body.provider || state.settings.provider;
+    const keys = parsedKeysFor(provider);
+    const key = (keys && keys[0]) || '';
+    if (!key) throw new Error('No API key for ' + provider + '. Add one in Settings.');
+    const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + key, 'HTTP-Referer': location.origin };
+    if (provider === 'openrouter') headers['X-Title'] = 'Zeta Vision Chat';
+    return fetch(DIRECT_CHAT_URL[provider], {
+      method: 'POST', headers, signal,
+      body: JSON.stringify({ model: body.model, messages: body.messages, stream: body.stream, temperature: 0.4, max_tokens: body.max_tokens }),
+    });
+  }
+  return fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
+}
+
 async function callChatOnce(messages, maxTokens) {
-  const res = await fetch('/api/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      provider: state.settings.provider,
-      model: activeModel(),
-      messages,
-      apiKeys: parsedKeys(),
-      stream: false,
-      max_tokens: maxTokens || 1000,
-    }),
+  const res = await chatFetch({
+    provider: state.settings.provider,
+    model: activeModel(),
+    messages,
+    apiKeys: parsedKeys(),
+    stream: false,
+    max_tokens: maxTokens || 1000,
   });
   if (!res.ok) {
     let detail = 'Request failed with status ' + res.status;
@@ -4809,17 +4849,12 @@ async function deepTableAnalysis(msgId) {
 }
 
 async function jsonChat(messages, provider, model, signal) {
-  const res = await fetch('/api/chat', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      provider, model, messages,
-      apiKeys: parsedKeysFor(provider),
-      stream: false,
-      max_tokens: MAX_OUTPUT_TOKENS,
-    }),
-    signal,
-  });
+  const res = await chatFetch({
+    provider, model, messages,
+    apiKeys: parsedKeysFor(provider),
+    stream: false,
+    max_tokens: MAX_OUTPUT_TOKENS,
+  }, signal);
   if (!res.ok) {
     let detail = 'Request failed with status ' + res.status;
     try { const j = await res.json(); detail = j?.error?.message || detail; } catch {}
@@ -4859,19 +4894,14 @@ async function streamAssistant(conv, assistantMsg, opts) {
 
   try {
     if (state.settings.jsonMode) throw new Error('JSON mode enabled.');
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        provider: state.settings.provider,
-        model: activeModel(),
-        messages,
-        apiKeys: parsedKeys(),
-        stream: true,
-        max_tokens: MAX_OUTPUT_TOKENS,
-      }),
-      signal: controller.signal,
-    });
+    const res = await chatFetch({
+      provider: state.settings.provider,
+      model: activeModel(),
+      messages,
+      apiKeys: parsedKeys(),
+      stream: true,
+      max_tokens: MAX_OUTPUT_TOKENS,
+    }, controller.signal);
 
     if (!res.ok) {
       let detail = 'Request failed with status ' + res.status;
@@ -5017,17 +5047,13 @@ async function testConnection() {
   els.testResult.textContent = 'Testing…';
   els.testResult.className = '';
   try {
-    const res = await fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        provider: state.settings.provider,
-        model: activeModel(),
-        messages: [{ role: 'user', content: 'Reply with exactly: OK' }],
-        apiKeys: parsedKeys(),
-        stream: false,
-        max_tokens: 8,
-      }),
+    const res = await chatFetch({
+      provider: state.settings.provider,
+      model: activeModel(),
+      messages: [{ role: 'user', content: 'Reply with exactly: OK' }],
+      apiKeys: parsedKeys(),
+      stream: false,
+      max_tokens: 8,
     });
     const text = await res.text();
     if (!res.ok) {
@@ -5324,6 +5350,7 @@ els.sidebarBackdrop.addEventListener('click', closeMobileSidebar);
 state.settings = loadSettings();
 setDeepThink(!!state.settings.deepThink, false);
 document.getElementById('jsonModeToggle').checked = state.settings.jsonMode === true;
+document.getElementById('directApiToggle').checked = state.settings.directApi === true;
 state.conversations = loadConversations();
 state.activeId = localStorage.getItem(LS.active);
 if (!state.activeId || !state.conversations.some((c) => c.id === state.activeId)) {

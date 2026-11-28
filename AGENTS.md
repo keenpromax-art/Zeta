@@ -23,7 +23,7 @@
 
 ## Constraints and gotchas
 - API keys live in browser localStorage; server-side fallbacks are `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY` via gitignored `.dev.vars`/`.env`. Model calls and CDN libraries (KaTeX, pdf.js, XLSX, Tesseract) require network; the service worker only guarantees cached app shell assets.
-- `sw.js` has a hardcoded cache name (`zeta-vNN`). Bump it whenever `index.html` or another shell asset changes, or installed PWAs keep serving the old UI.
+- Direct API mode (Settings toggle) sends model calls straight to the provider with the browser-stored key; DCF/comps work without `/api/finance` by using editable starter inputs. `sw.js` has a hardcoded cache name (`zeta-vNN`). Bump it whenever `index.html` or another shell asset changes, or installed PWAs keep serving the old UI.
 - `PRODUCT.md` and `DESIGN.md` are user-pinned canon: every listed feature must survive changes, and the dark ChatGPT-style workspace is intentional. LaTeX and markdown tables were previously broken in production and must keep rendering.
 - The Impeccable design workflow is in use: run `impeccable context --target index.html` once per session and `impeccable detect --json index.html` after UI edits. Design-token advisories are expected; warnings are not.
 - Finance/peer trigger parsing in `index.html` was validated against ~10,000 generated phrasings; treat it as fragile and re-verify with equivalent coverage before changing it.

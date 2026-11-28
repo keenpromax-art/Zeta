@@ -123,6 +123,12 @@
 - Replies now carry a deterministic local summary (assumptions, inputs, EV, implied value, valuation range, Monte Carlo P10–P90, sheet list) instead of a model-written table. The editor has a dark-theme override for Jspreadsheet CE, hides its toolbar/footer, shows readable driver labels and rounded values; scenario save/reset/load verified after the row-index change.
 - `sw.js` cache bumped to `zeta-v43`.
 
+## Iteration 17 — direct API mode (no Cloudflare relay)
+- Added a persisted **Direct API mode** toggle in Settings. When on, `chatFetch` calls OpenRouter / NVIDIA NIM / Groq chat-completions directly with the browser's stored key (HTTP-Referer and X-Title included), bypassing `/api/chat`; streaming, JSON fallback, one-shot calls and Test connection all use the same wrapper.
+- When `/api/finance` is unavailable (including Direct mode), DCF/operating requests now fall back to `starterFinance()`: a labelled placeholder quote that lets `buildOperatingPlan` produce the full editable workbook instead of no file. The editor opens and all inputs can be changed before download.
+- Verified with headless Chrome CDP: `/api/finance` mocked as failing, `/api/chat` never called, OpenRouter endpoint called, 10-sheet workbook produced from starter inputs, summary rendered, editor open.
+- `sw.js` cache bumped to `zeta-v44`.
+
 
 
 

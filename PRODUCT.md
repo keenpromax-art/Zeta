@@ -20,7 +20,7 @@ The image is a first-class part of the conversation, not a separate upload step:
 
 ## Operating Context
 
-Daily work on desktop and mobile browsers. Users supply their own API keys (or use server-side keys), switch vision models/providers, and rely on local browser storage for conversation history. An installable PWA shell works offline for previously loaded app assets; model calls require network.
+Daily work on desktop and mobile browsers. Users supply their own API keys (or use server-side keys), switch vision models/providers, and rely on local browser storage for conversation history. Direct API mode calls the chosen provider straight from the browser, so the app also works as a static site with no `/api/*` relay; DCF models then use editable starter inputs instead of live finance data. An installable PWA shell works offline for previously loaded app assets; model calls require network.
 
 ## Capabilities and Constraints
 
