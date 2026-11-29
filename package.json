@@ -5,10 +5,13 @@
   "type": "module",
   "description": "Vision-first AI study chat PWA",
   "scripts": {
-    "dev": "wrangler pages dev . --compatibility-date=2026-11-19",
-    "deploy": "wrangler pages deploy . --project-name zeta-vision-chat",
+    "dev": "npm run build:worker && wrangler dev --port 8788",
+    "build:worker": "wrangler pages functions build --outdir=./dist/worker/",
+    "deploy": "node tools/check-deploy.mjs && npm run build:worker && wrangler deploy",
     "typecheck": "tsc -p tsconfig.json && tsc -p functions/tsconfig.json",
     "check:js": "node tools/check-js.mjs",
+    "check:queries": "node tools/check-queries.mjs",
+    "check:triggers": "node tools/check-triggers.mjs",
     "build:peers": "tsx tools/build-peers.ts",
     "build:chartsheet": "node tools/build-chartsheet.mjs",
     "cf:types": "wrangler types --path=./functions/types.d.ts"

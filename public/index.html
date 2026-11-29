@@ -799,6 +799,8 @@ const PDF_FALLBACK_IMAGES = 6;    // only pages without a text layer are rendere
 const SHEET_MAX_SHEETS = 6;
 const SHEET_MAX_ROWS = 200;
 const SHEET_MAX_CHARS = 20000;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const MAX_PENDING_FILES = 10;
 
 const DEFAULT_SYSTEM = 'You are Zeta, a vision-first study tutor. When the user shares an image — a textbook page, a diagram, a problem set, handwritten notes, a screenshot — read it carefully before answering. Extract what is printed or handwritten, then teach: definitions first, then mechanism, then a worked example, then a check question. Show steps for problems, keep notation clean, and point out the one mistake most learners make. If the image is ambiguous, say exactly what you can and cannot make out, and ask one focused question.';
 
@@ -868,6 +870,7 @@ const VISION_MODELS = {
 };
 
 const PROVIDER_LABEL = { openrouter: 'OpenRouter', nvidia: 'NVIDIA NIM', groq: 'Groq' };
+const PROVIDERS_LIST = Object.keys(PROVIDER_LABEL);
 
 const state = {
   conversations: [],
@@ -921,6 +924,10 @@ const els = {
 /* ── Utilities ─────────────────────────────── */
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const safeImageSrc = (src) => {
+  const s = String(src || '');
+  return /^(?:data:image\/(?:png|jpe?g|webp|gif);base64,|https:\/\/)/i.test(s) ? escapeHtml(s) : '';
+};
 const now = () => Date.now();
 
 function formatTime(ts) {
@@ -966,6 +973,12 @@ function loadSettings() {
     const d = defaultSettings();
     if (!raw) return d;
     const parsed = JSON.parse(raw);
+    if (!PROVIDERS_LIST.includes(parsed.provider)) parsed.provider = d.provider;
+    const groups = VISION_MODELS[parsed.provider] || VISION_MODELS[d.provider];
+    for (const p of Object.keys(parsed.models || {})) {
+      if (!VISION_MODELS[p]) delete parsed.models[p];
+      else if (![...groups.free, ...groups.paid].some(([slug]) => slug === parsed.models[p])) parsed.models[p] = VISION_MODELS[p].free[0][0];
+    }
     return {
       ...d,
       ...parsed,
@@ -1093,16 +1106,20 @@ async function downloadWorkbook(msg) {
         if (q && q.resolved !== false) {
           const b = w.plan.base;
           const values = w.values || (w.values = {});
-          b.price = q.price; b.eps = q.eps; b.revenue = q.revenue; b.beta = q.beta;
-          b.low52 = q.fiftyTwoWeekLow != null ? q.fiftyTwoWeekLow : b.low52;
-          b.high52 = q.fiftyTwoWeekHigh != null ? q.fiftyTwoWeekHigh : b.high52;
-          b.baseFcf = q.freeCashflow != null ? q.freeCashflow : b.baseFcf;
-          if (q.marketCap && q.price) values.shares = q.marketCap / q.price;
-          if (q.eps != null) values.eps = q.eps;
-          if (q.revenue != null) values.rev0 = q.revenue;
-          if (q.freeCashflow != null) values.baseFcf = q.freeCashflow;
-          if (q.fiftyTwoWeekLow != null) values.low52 = q.fiftyTwoWeekLow;
-          if (q.fiftyTwoWeekHigh != null) values.high52 = q.fiftyTwoWeekHigh;
+          const edited = new Set(w.editedKeys || []);
+          const keep = (key) => !edited.has(key);
+          b.price = q.price; b.beta = q.beta;
+          if (keep('eps')) b.eps = q.eps;
+          if (keep('rev0')) b.revenue = q.revenue;
+          if (keep('low52')) b.low52 = q.fiftyTwoWeekLow != null ? q.fiftyTwoWeekLow : b.low52;
+          if (keep('high52')) b.high52 = q.fiftyTwoWeekHigh != null ? q.fiftyTwoWeekHigh : b.high52;
+          if (keep('baseFcf')) b.baseFcf = q.freeCashflow != null ? q.freeCashflow : b.baseFcf;
+          if (q.marketCap && q.price && keep('shares')) values.shares = q.marketCap / q.price;
+          if (q.eps != null && keep('eps')) values.eps = q.eps;
+          if (q.revenue != null && keep('rev0')) values.rev0 = q.revenue;
+          if (q.freeCashflow != null && keep('baseFcf')) values.baseFcf = q.freeCashflow;
+          if (q.fiftyTwoWeekLow != null && keep('low52')) values.low52 = q.fiftyTwoWeekLow;
+          if (q.fiftyTwoWeekHigh != null && keep('high52')) values.high52 = q.fiftyTwoWeekHigh;
         }
       } catch { /* a stale quote is better than no download */ }
     }
@@ -1145,6 +1162,7 @@ function applyScenarioValues(values) {
   if (!msg || !msg.workbook) return;
   const plan = msg.workbook.plan;
   for (const key of Object.keys(values || {})) msg.workbook.values[key] = values[key];
+  msg.workbook.editedKeys = Object.keys(values || {}).slice();
   plan.inputs.forEach((inp, i) => {
     if (modelGridInstance && typeof modelGridInstance.setValueFromCoords === 'function' && values && values[inp.key] != null) {
       modelGridInstance.setValueFromCoords(1, i, values[inp.key]);
@@ -1189,6 +1207,7 @@ function openModelEditor(id) {
       const num = Number(value);
       if (!Number.isFinite(num)) return;
       msg.workbook.values[inp.key] = num;
+      msg.workbook.editedKeys = (msg.workbook.editedKeys || []).concat(inp.key).filter((k, i, a) => a.indexOf(k) === i);
       renderModelOutputs(computeModel(plan, msg.workbook.values));
       persistActive();
     },
@@ -1588,7 +1607,7 @@ function fileChipsHtml(files) {
 
 function messageImagesHtml(images, compact) {
   if (!images || !images.length) return '';
-  const tags = images.map((src) => '<div class="plate"><img src="' + src + '" alt="Attached image" loading="lazy"></div>').join('');
+  const tags = images.map((src) => '<div class="plate"><img src="' + safeImageSrc(src) + '" alt="Attached image" loading="lazy"></div>').join('');
   return '<div class="msg-images' + (compact ? ' pdf-pages' : '') + '">' + tags + '</div>';
 }
 
@@ -1624,19 +1643,19 @@ function renderMessages() {
       const hasSheet = !!(msg.files && msg.files.some((f) => f.kind === 'sheet'));
       const panelLabel = hasPdf ? 'PDF analysis' : hasSheet ? 'Excel analysis' : 'Analyst profile';
       const pdfPages = hasPdf;
-      const deepBtn = hasSheet ? '<button class="deep-btn" type="button" data-action="deep" data-id="' + msg.id + '">Deep table analysis</button>' : '';
+      const deepBtn = hasSheet ? '<button class="deep-btn" type="button" data-action="deep" data-id="' + escapeHtml(msg.id) + '">Deep table analysis</button>' : '';
       row.innerHTML = '<div class="bubble">' + fileChipsHtml(msg.files) + messageImagesHtml(msg.images, pdfPages) + '<span>' + escapeHtml(msg.text || '') + '</span>' + (msg.imageNote ? '<div class="hint" style="margin-top:6px">' + escapeHtml(msg.imageNote) + '</div>' : '') + '</div>' + deepBtn + (msg.analysis ? renderAnalysisPanel(msg.analysis, panelLabel) : '') + (msg.finance ? renderFinanceCard(msg.finance) : '') + (msg.peers ? renderPeerCard(msg.peers) : '');
     } else {
-      const continueBtn = msg.truncated ? '<button class="continue-btn" data-action="continue" data-id="' + msg.id + '">Continue <span>→</span></button>' : '';
-      const retryBtn = msg.error ? '<button class="retry-btn" data-action="regenerate" data-id="' + msg.id + '">Regenerate</button>' : '';
+      const continueBtn = msg.truncated ? '<button class="continue-btn" data-action="continue" data-id="' + escapeHtml(msg.id) + '">Continue <span>→</span></button>' : '';
+      const retryBtn = msg.error ? '<button class="retry-btn" data-action="regenerate" data-id="' + escapeHtml(msg.id) + '">Regenerate</button>' : '';
       const actions = msg.pending ? '' :
         '<div class="msg-actions">' + retryBtn + continueBtn +
-        '<button class="msg-action" data-action="copy" data-id="' + msg.id + '" title="Copy" aria-label="Copy response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>' +
-        '<button class="msg-action" data-action="good" data-id="' + msg.id + '" title="Good response" aria-label="Good response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3Zm0 0 4-7a2 2 0 0 1 3 2l-1 5h6a2 2 0 0 1 2 2l-2 8a2 2 0 0 1-2 2H7"/></svg></button>' +
-        '<button class="msg-action" data-action="bad" data-id="' + msg.id + '" title="Bad response" aria-label="Bad response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14V3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3Zm0 0 4 7a2 2 0 0 0 3-2l-1-5h6a2 2 0 0 0 2-2l-2-8a2 2 0 0 0-2-2H7"/></svg></button>' +
-        '<button class="msg-action" data-action="speak" data-id="' + msg.id + '" title="Read aloud" aria-label="Read aloud"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>' +
-        '<button class="msg-action" data-action="share" data-id="' + msg.id + '" title="Copy response" aria-label="Copy response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></button>' +
-        '<button class="msg-action" data-action="more" data-id="' + msg.id + '" title="More" aria-label="More"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></button>' +
+        '<button class="msg-action" data-action="copy" data-id="' + escapeHtml(msg.id) + '" title="Copy" aria-label="Copy response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button>' +
+        '<button class="msg-action" data-action="good" data-id="' + escapeHtml(msg.id) + '" title="Good response" aria-label="Good response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3Zm0 0 4-7a2 2 0 0 1 3 2l-1 5h6a2 2 0 0 1 2 2l-2 8a2 2 0 0 1-2 2H7"/></svg></button>' +
+        '<button class="msg-action" data-action="bad" data-id="' + escapeHtml(msg.id) + '" title="Bad response" aria-label="Bad response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 14V3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3Zm0 0 4 7a2 2 0 0 0 3-2l-1-5h6a2 2 0 0 0 2-2l-2-8a2 2 0 0 0-2-2H7"/></svg></button>' +
+        '<button class="msg-action" data-action="speak" data-id="' + escapeHtml(msg.id) + '" title="Read aloud" aria-label="Read aloud"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>' +
+        '<button class="msg-action" data-action="share" data-id="' + escapeHtml(msg.id) + '" title="Copy response" aria-label="Copy response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></button>' +
+        '<button class="msg-action" data-action="more" data-id="' + escapeHtml(msg.id) + '" title="More" aria-label="More"><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></button>' +
         '</div>';
       const progress = msg.pending && msg.deepProgress
         ? '<div class="deep-progress">' + escapeHtml(msg.deepProgress) + '</div>' : '';
@@ -1646,8 +1665,8 @@ function renderMessages() {
           '</div></details>'
         : '';
       const downloadChip = msg.workbook && !msg.pending
-        ? '<div class="workbook-chips"><button class="download-btn" type="button" data-action="download" data-id="' + msg.id + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v3h16v-3"/></svg><span>Download Excel · ' + escapeHtml(msg.workbook.name) + '</span></button>' +
-          (msg.workbook.plan && typeof jspreadsheet === 'function' ? '<button class="download-btn edit" type="button" data-action="edit-model" data-id="' + msg.id + '"><span>Open Excel editor</span></button>' : '') + '</div>'
+        ? '<div class="workbook-chips"><button class="download-btn" type="button" data-action="download" data-id="' + escapeHtml(msg.id) + '"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v3h16v-3"/></svg><span>Download Excel · ' + escapeHtml(msg.workbook.name) + '</span></button>' +
+          (msg.workbook.plan && typeof jspreadsheet === 'function' ? '<button class="download-btn edit" type="button" data-action="edit-model" data-id="' + escapeHtml(msg.id) + '"><span>Open Excel editor</span></button>' : '') + '</div>'
         : '';
       row.innerHTML = '<div class="assistant-body">' + (msg.pending ? '<span class="cursor-blink"></span>' : renderMarkdown(msg.text)) + '</div>' + progress + findings + downloadChip + actions;
     }
@@ -1758,7 +1777,7 @@ function renderPendingStrip() {
   for (const img of state.pendingImages) {
     const div = document.createElement('div');
     div.className = 'pending-thumb lit';
-    div.innerHTML = '<img src="' + img.url + '" alt="Pending attachment">' + (img.ocr ? '<span class="ocr-badge">OCR</span>' : '') + '<button type="button" aria-label="Remove image">×</button>';
+    div.innerHTML = '<img src="' + safeImageSrc(img.url) + '" alt="Pending attachment">' + (img.ocr ? '<span class="ocr-badge">OCR</span>' : '') + '<button type="button" aria-label="Remove image">×</button>';
     div.querySelector('button').addEventListener('click', () => {
       state.pendingImages = state.pendingImages.filter((p) => p.id !== img.id);
       renderPendingStrip();
@@ -1852,7 +1871,7 @@ const FIN_STOP = new Set([
   'total','net','gross','operating','free','yield','average','sum','amount','amounts','rate','rates','change','changes','performance','performing',
   'explain','explains','describe','describes','description','simple','easy','hard','difficult','terms','term','works','working','understand','understanding','means','meaning',
   'word','words','definition','definitions','spelling','sentence','phrase','portfolio','capital','structure','team','teams','weather','risk','risks','profitable','profitability','pe','pb',
-  'london','york','tokyo','paris','berlin','amsterdam','madrid','milan','sydney','toronto','chicago','dubai','singapore','idea','ideas','problem','problems','solution','solutions','system','process','method','tool','website','email','phone','computer','internet','food','game','movie','music','book','song','plan','plans','goal','goals','reason','reasons','effect','effects','impact','difference','differences','kind','type','types','section','sections','part','parts','level','levels','point','points','step','steps','list','calculate','calculating','computed','compute','figured','figuring',
+  'london','york','tokyo','paris','berlin','amsterdam','madrid','milan','sydney','toronto','chicago','dubai','singapore','idea','ideas','problem','problems','solution','solutions','system','process','method','tool','website','email','phone','computer','code','internet','food','game','movie','music','book','song','plan','plans','goal','goals','reason','reasons','effect','effects','impact','difference','differences','kind','type','types','section','sections','part','parts','level','levels','point','points','step','steps','list','calculate','calculating','computed','compute','figured','figuring',
   'hey','kindly','power','regex','machine','learning','um','uh','mm','equation','emotional','keep','crash','crashed','joke','emails','document','europe','life','research','register','trends','freedom','thoughts','happiness','exchange','asap','peer','peers','competitor','competitors','rival','rivals','similar','analysis','analyses','benchmark','benchmarks','companies','sector','review','reviews','comparison','comparisons','analyze','analyse','industry',
 ]);
 
@@ -3422,7 +3441,6 @@ function acceptTicker(i) {
 
 async function fetchPeers(ticker, quote, cmd) {
   const idx = await loadPeerIndex();
-  const SUFFIX_PREF = ['', '.NS', '.BO', '.L', '.T', '.SW', '.PA', '.DE', '.HK', '.TO', '.AS', '.MI', '.MC', '.SS', '.SZ'];
   const find = (t) => {
     if (!t) return null;
     const T = String(t).toUpperCase();
@@ -3435,8 +3453,8 @@ async function fetchPeers(ticker, quote, cmd) {
     }
     if (cand.length) {
       cand.sort((a, b) => {
-        const pa = SUFFIX_PREF.indexOf(a.slice(base.length));
-        const pb = SUFFIX_PREF.indexOf(b.slice(base.length));
+        const pa = TICKER_SUFFIX_PREF.indexOf(a.slice(base.length));
+        const pb = TICKER_SUFFIX_PREF.indexOf(b.slice(base.length));
         return (pa < 0 ? 99 : pa) - (pb < 0 ? 99 : pb);
       });
       return [cand[0], idx[cand[0]]];
@@ -3453,7 +3471,7 @@ async function fetchPeers(ticker, quote, cmd) {
     if (quote && quote.name) wants.push(String(quote.name).trim().toLowerCase());
     if (cmd && cmd.q) wants.push(String(cmd.q).trim().toLowerCase());
     if (wants.length) {
-      const pref = (k) => { const d = k.lastIndexOf('.'); const s = d < 0 ? '' : k.slice(d); const i = SUFFIX_PREF.indexOf(s); return i < 0 ? 99 : i; };
+      const pref = (k) => { const d = k.lastIndexOf('.'); const s = d < 0 ? '' : k.slice(d); const i = TICKER_SUFFIX_PREF.indexOf(s); return i < 0 ? 99 : i; };
       const exact = [];
       const loose = [];
       for (const k in idx) {
@@ -3711,12 +3729,6 @@ const cellText = (v) => {
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   return String(v).trim();
 };
-function colLetter(n) {
-  let s = ''; let i = n + 1;
-  while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); }
-  return s;
-}
-
 function detectSheetRegions(sheetName, ws) {
   const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
   if (!grid.length) return [];
@@ -3727,11 +3739,30 @@ function detectSheetRegions(sheetName, ws) {
     const value = grid[merge.s.r][merge.s.c];
     for (let c = merge.s.c; c <= Math.min(merge.e.c, width - 1); c += 1) grid[merge.s.r][c] = value;
   }
+  const splitCols = new Set();
+  for (let r = 0; r < grid.length; r += 1) {
+    const runs = [];
+    let st = -1;
+    let filledCount = 0;
+    for (let c = 0; c <= width; c += 1) {
+      const filled = c < width && !!cellText(grid[r][c]);
+      if (filled) filledCount += 1;
+      if (filled && st < 0) st = c;
+      if (!filled && st >= 0) { runs.push([st, c - 1]); st = -1; }
+    }
+    if (runs.length >= 2 && filledCount <= Math.max(2, Math.floor(width / 2))) {
+      for (const [c0] of runs.slice(1)) splitCols.add(c0);
+    }
+  }
   const headerRuns = [];
   for (let r = 0; r < grid.length; r += 1) {
     let start = -1;
     for (let c = 0; c <= width; c += 1) {
       const filled = c < width && !!cellText(grid[r][c]);
+      if (c < width && splitCols.has(c) && start >= 0) {
+        if (c - start >= 2) headerRuns.push({ r, c0: start, c1: c - 1 });
+        start = -1;
+      }
       if (filled && start < 0) start = c;
       if (!filled && start >= 0) {
         if (c - start >= 2) headerRuns.push({ r, c0: start, c1: c - 1 });
@@ -3783,7 +3814,7 @@ function detectSheetRegions(sheetName, ws) {
       else if (cells.length) break;
     }
     const title = titles[0] || '';
-    const ref = colLetter(hr.c0) + (hr.r + 1) + ':' + colLetter(hr.c1) + (end + 1);
+    const ref = xlsxCol(hr.c0) + (hr.r + 1) + ':' + xlsxCol(hr.c1) + (end + 1);
     regions.push({
       kind: 'region', sheet: sheetName, name: title || ('Table ' + (regions.length + 1)), ref,
       headerRow: hr.r + 1, rows: dataRows.slice(0, SHEET_MAX_REGION_ROWS),
@@ -3890,24 +3921,41 @@ function regionsToAnalysis(regions, fileName) {
   return clipText(parts.join('\n\n'), 20000);
 }
 
+const normPhrase = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
+const phraseWords = (s) => normPhrase(s).split(/\s+/).filter(Boolean);
+const regexEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function scoreRegions(question, sets) {
   const q = String(question || '').toLowerCase();
-  const qTokens = q.split(/[^a-z0-9%]+/).filter((t) => t.length >= 2);
+  const qw = phraseWords(q);
+  const wantsAggregate = /\b(average|avg|mean|sum|total|count|min|mininum|max|maximum|median|std|percentile|top|bottom|distribution|histogram|correlat|outlier)\b/.test(q);
   return (sets || [])
     .filter((s) => s && s.rows && s.rows.length && s.profile && s.kind !== 'pdf')
     .map((r) => {
       const name = String(r.name || '').toLowerCase();
-      let score = name && q.includes(name) ? 5 : 0;
-      if (r.sheet && q.includes(String(r.sheet).toLowerCase())) score += 2;
+      let score = 0;
+      if (name && q.includes(name)) score += 8;
+      const sheet = String(r.sheet || '').toLowerCase();
+      if (sheet && q.includes(sheet)) score += 3;
+      const numeric = (r.profile && r.profile.numericColumns) || [];
       for (const c of Object.keys(r.rows[0] || {})) {
         const lc = c.toLowerCase();
-        if (lc.length >= 3 && q.includes(lc)) { score += 3; continue; }
-        const overlap = lc.split(/[^a-z0-9%]+/).filter((t) => t.length >= 3 && qTokens.some((qt) => qt === t || (qt.length >= 3 && t.includes(qt))));
-        if (overlap.length) score += 3;
+        const cw = phraseWords(c);
+        if (lc.length >= 3 && new RegExp('\\b' + regexEscape(lc) + '\\b').test(q)) score += 4;
+        else if (cw.length && cw.some((w) => qw.includes(w))) score += 2;
+        if (wantsAggregate && numeric.includes(c) && cw.some((w) => qw.includes(w))) score += 2;
       }
       return { r, score };
     })
     .sort((a, b) => b.score - a.score || b.r.rows.length - a.r.rows.length);
+}
+
+function tableLabel(r) {
+  return (r.name || r.sheet || 'Table') + (r.ref ? ' (' + r.ref + ')' : '');
+}
+function answerProvenance(r) {
+  const cols = Object.keys((r.rows && r.rows[0]) || {});
+  return '[Table: ' + tableLabel(r) + ' | columns: ' + cols.slice(0, 8).join(', ') + ' | rows: ' + (r.rows || []).length + ']';
 }
 
 function answerWorkbookQuery(question, sets) {
@@ -3916,14 +3964,25 @@ function answerWorkbookQuery(question, sets) {
   if (!pool.length) return null;
   const allTables = /\b(all|every|each)\s+(tables?|sheets?)\b|\bcompare\s+tables?\b/.test(q);
   const scored = pool.filter((x) => x.score > 0);
-  const chosen = (allTables ? pool : scored).slice(0, 8).map((x) => x.r);
+  const named = pool.filter((x) => x.r.name && q.includes(String(x.r.name).toLowerCase()));
+  if (!allTables && named.length < 2 && scored.length > 1 && scored[0].score - scored[1].score < 2) {
+    return 'Which table did you mean? ' + scored.slice(0, 4).map((x) => '- ' + tableLabel(x.r)).join('; ');
+  }
+  const multiNamed = named.length >= 2;
+  const chosen = (allTables ? pool : multiNamed ? named : scored.slice(0, 1)).map((x) => x.r);
   if (!chosen.length) {
-    return 'Available tables:\n' + pool.map((x) => '- ' + (x.r.name || x.r.sheet || 'Table') + (x.r.ref ? ' (' + x.r.ref + ')' : '') + ': ' + Object.keys(x.r.rows[0] || {}).join(', ')).join('\n');
+    return 'Available tables:\n' + pool.map((x) => '- ' + tableLabel(x.r) + ': ' + Object.keys(x.r.rows[0] || {}).join(', ')).join('\n');
   }
   const out = [];
   for (const r of chosen) {
-    const hit = runDataQuery(question, r.rows, r.profile);
-    if (hit) out.push('**' + (r.name || r.sheet || 'Table') + (r.ref ? ' (' + r.ref + ')' : '') + ':**\n' + hit);
+    let perQuestion = question;
+    if (multiNamed) {
+      const clauses = String(question).split(/\s+(?:and|vs\.?|versus)\s+/i);
+      const clause = clauses.find((c) => r.name && c.toLowerCase().includes(String(r.name).toLowerCase())) || question;
+      perQuestion = clause.replace(/^\s*compare\s+/i, '').trim();
+    }
+    const hit = exactWorkbookQuery(perQuestion, r.rows, r.profile);
+    if (hit) out.push('**' + tableLabel(r) + ':**\n' + answerProvenance(r) + '\n' + hit);
   }
   return out.length ? out.join('\n\n---\n\n') : null;
 }
@@ -4280,6 +4339,266 @@ function runDataQuery(question, rows, profile) {
   return null;
 }
 
+function resolveColumn(phrase, cols, profile) {
+  let p = String(phrase == null ? '' : phrase).replace(/[?.,;:]+$/, '').trim();
+  p = p.replace(/^(?:the|a|an|of|for|in|by|per|each)\s+/i, '').trim();
+  const pn = normPhrase(p);
+  const pw = phraseWords(p);
+  if (!pn) return { column: null, candidates: [] };
+  const exact = cols.find((c) => normPhrase(c) === pn);
+  if (exact) return { column: exact, candidates: [] };
+  const strong = cols.filter((c) => { const cw = phraseWords(c); return cw.length && cw.every((w) => pw.includes(w)); });
+  if (strong.length === 1) return { column: strong[0], candidates: [] };
+  if (strong.length > 1) return { column: null, candidates: strong.slice(0, 6) };
+  const partial = cols.filter((c) => phraseWords(c).some((w) => w.length >= 3 && pw.includes(w)));
+  if (partial.length === 1) return { column: partial[0], candidates: [] };
+  return { column: null, candidates: (partial.length ? partial : cols).slice(0, 6) };
+}
+function columnHelp(cands, cols) {
+  return cands.length
+    ? 'Ambiguous column — did you mean one of: ' + cands.join(', ') + '?'
+    : 'I could not find a matching column. Available columns: ' + cols.join(', ') + '.';
+}
+function workbookFilters(question, rows, cols, profile) {
+  const filters = [];
+  let rest = String(question || '');
+  const where = rest.match(/\bwhere\s+(.+)$/i);
+  if (where) {
+    rest = rest.slice(0, where.index);
+    for (const part of where[1].split(/\s+and\s+/i)) {
+      const m = part.trim().match(/^(.+?)\s*(>=|<=|!=|contains|starts\s+with|ends\s+with|>|<|=|is)\s*(.+)$/i);
+      if (!m) continue;
+      const res = resolveColumn(m[1], cols, profile);
+      if (res.column) filters.push({ col: res.column, op: m[2].toLowerCase().replace(/\s+/g, ' '), val: m[3].trim().replace(/^['"]|['"]$/g, '') });
+    }
+  }
+  const year = rest.match(/\bin\s+(?:fy\s*)?((?:19|20)\d{2})\b/i);
+  if (year) {
+    rest = rest.replace(/\bin\s+(?:fy\s*)?((?:19|20)\d{2})\b/i, ' ');
+    let dc = (profile && profile.dateColumns && profile.dateColumns[0]) || cols.find((c) => /date|year|period|month|quarter/i.test(c));
+    if (!dc && rows.length) dc = cols.find((c) => rows.some((r) => isDateLike(r[c])));
+    if (dc) filters.push({ col: dc, op: 'year', val: year[1] });
+    else filters.push({ unresolved: 'No date or year column found for the year filter.' });
+  }
+  return { filters, rest: rest.trim() };
+}
+function applyWorkbookFilters(rows, filters) {
+  let out = rows;
+  const notes = [];
+  for (const f of filters) {
+    if (f.unresolved) { notes.push(f.unresolved); continue; }
+    out = out.filter((row) => {
+      const v = row[f.col];
+      const a = numOrNull(v);
+      const b = numOrNull(f.val);
+      const s = String(v == null ? '' : v).toLowerCase();
+      const t = String(f.val).toLowerCase();
+      if (f.op === 'year') return String(v == null ? '' : v).indexOf(f.val) >= 0;
+      if (f.op === 'contains') return s.includes(t);
+      if (f.op === 'starts with') return s.startsWith(t);
+      if (f.op === 'ends with') return s.endsWith(t);
+      if (f.op === '=' || f.op === 'is') return b !== null && a !== null ? a === b : s === t;
+      if (f.op === '!=') return b !== null && a !== null ? a !== b : s !== t;
+      if (a === null || b === null) return false;
+      if (f.op === '>') return a > b;
+      if (f.op === '<') return a < b;
+      if (f.op === '>=') return a >= b;
+      return a <= b;
+    });
+  }
+  return { rows: out, notes };
+}
+function numericValues(rows, col) {
+  const vals = [];
+  let blanks = 0;
+  for (const r of rows) {
+    const v = numOrNull(r[col]);
+    if (v === null) blanks += 1; else vals.push(v);
+  }
+  return { vals, blanks };
+}
+function exactWorkbookQuery(question, rows, profile) {
+  if (!rows || !rows.length) return null;
+  const cols = Object.keys(rows[0]);
+  const raw = String(question || '');
+  const q = raw.toLowerCase();
+  const { filters, rest: baseRest } = workbookFilters(raw, rows, cols, profile);
+  const filtered = applyWorkbookFilters(rows, filters);
+  const data = filtered.rows;
+  const notes = filtered.notes.slice();
+  const scope = filters.length ? ' (after ' + filters.length + ' filter' + (filters.length === 1 ? '' : 's') + ')' : '';
+
+  if (/\b(missing|blank|empty values)\b/.test(q)) {
+    const bad = profile.colInfo.filter((c) => c.missing > 0);
+    return bad.length ? 'Missing values found:\n' + mdTable(['column', 'missing', 'percent'], bad.map((c) => [c.name, c.missing, c.missingPct + '%'])) : 'No missing values in any column.';
+  }
+  if (/\b(duplicat|dupes|repeated rows)\b/.test(q)) {
+    return profile.duplicates ? profile.duplicates + ' duplicate rows (' + profile.duplicatePct + '%).' : 'No duplicate rows.';
+  }
+  if (/\bcorrelat/.test(q) && !/\bcorrelat\w*\s+(?:between|of)\b/.test(q)) {
+    return profile.correlations.length ? 'Correlations (Pearson r):\n' + mdTable(['column A', 'column B', 'r'], profile.correlations.map((c) => [c.a, c.b, c.r])) : 'Fewer than two numeric columns with enough data to correlate.';
+  }
+  if (/^\s*(?:how many rows|row count|number of rows)\s*\??\s*$/.test(q)) return data.length + ' rows' + scope + '.';
+
+  const head = q.match(/\b(first|last)\s+(\d+)?\s*rows?\b/);
+  if (head) {
+    const n = Math.min(Number(head[2]) || 10, 50);
+    const picked = head[1] === 'last' ? data.slice(-n) : data.slice(0, n);
+    return head[1] + ' ' + n + ' rows' + scope + ':\n' + mdTable(cols.slice(0, 8), picked.map((r) => cols.slice(0, 8).map((c) => r[c])));
+  }
+
+  const agg = baseRest.match(/^(?:what\s+(?:is|are|was|were)|compute|calculate|give\s+me|find|show|tell\s+me)?\s*(average|avg|mean|sum|total|count|min|minimum|max|maximum|median|std(?:andard)?\s*dev(?:iation)?)\s+(?:of\s+|for\s+)?(.+?)\s*$/i);
+  if (agg) {
+    let target = agg[2].trim();
+    let groupPhrase = null;
+    const gm = target.match(/^(.+?)\s+(?:by|per|each)\s+(.+)$/i);
+    if (gm) { target = gm[1]; groupPhrase = gm[2]; }
+    const vr = resolveColumn(target, cols, profile);
+    if (!vr.column) return columnHelp(vr.candidates, cols);
+    const op = agg[1].toLowerCase().replace(/\s+/g, ' ');
+    let groupCol = null;
+    if (groupPhrase) {
+      const gr = resolveColumn(groupPhrase, cols, profile);
+      if (!gr.column) return columnHelp(gr.candidates, cols);
+      groupCol = gr.column;
+    }
+    const compute = (set) => {
+      const nv = numericValues(set, vr.column);
+      if (op === 'count') return { value: nv.vals.length + (set.length - nv.vals.length - nv.blanks), n: nv.vals.length, blanks: nv.blanks };
+      if (!nv.vals.length) return null;
+      let value;
+      if (op === 'sum' || op === 'total') value = nv.vals.reduce((a, b) => a + b, 0);
+      else if (op === 'min' || op === 'minimum') value = Math.min.apply(null, nv.vals);
+      else if (op === 'max' || op === 'maximum') value = Math.max.apply(null, nv.vals);
+      else if (op === 'median') value = quantile(nv.vals.slice().sort((a, b) => a - b), 0.5);
+      else if (/^std/.test(op)) {
+        const mean = nv.vals.reduce((a, b) => a + b, 0) / nv.vals.length;
+        value = nv.vals.length > 1 ? Math.sqrt(nv.vals.reduce((a, b) => a + (b - mean) ** 2, 0) / (nv.vals.length - 1)) : 0;
+      } else value = nv.vals.reduce((a, b) => a + b, 0) / nv.vals.length;
+      return { value, n: nv.vals.length, blanks: nv.blanks };
+    };
+    if (groupCol) {
+      const groups = new Map();
+      for (const row of data) {
+        const key = String(row[groupCol] == null ? '(blank)' : row[groupCol]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+      }
+      const result = [...groups.entries()].map(([key, set]) => {
+        const c = compute(set);
+        return [key, c ? round(c.value, 2) : '—', c ? c.n : 0];
+      }).sort((a, b) => typeof b[1] === 'number' && typeof a[1] === 'number' ? b[1] - a[1] : 0);
+      let text = op + ' of ' + vr.column + ' by ' + groupCol + scope + ':\n' + mdTable([groupCol, op, 'n'], result);
+      if ((op === 'sum' || op === 'total') && result.every((r) => typeof r[1] === 'number')) {
+        const overall = compute(data);
+        const sumGroups = result.reduce((a, r) => a + r[1], 0);
+        if (overall && Math.abs(sumGroups - round(overall.value, 2)) > 0.01) {
+          text += '\nNote: group total (' + round(sumGroups, 2) + ') differs from the overall total (' + round(overall.value, 2) + ') — check blank or non-numeric values.';
+        }
+      }
+      return text;
+    }
+    const c = compute(data);
+    if (!c) return 'No numeric values in ' + vr.column + '.';
+    return op + ' of ' + vr.column + scope + ': ' + round(c.value, 2) + ' (n = ' + c.n + (c.blanks ? ', ' + c.blanks + ' blank excluded' : '') + ').';
+  }
+
+  const top = baseRest.match(/^(?:give\s+me\s+|show\s+|find\s+|what\s+are\s+the\s+)?(top|bottom|highest|lowest|largest|smallest)\s+(\d+)?\s*(?:rows?\s+)?(?:by|for|in)?\s*(.*)$/i);
+  if (top) {
+    const n = Math.min(Number(top[2]) || 10, 50);
+    const phrase = (top[3] || '').trim();
+    let sortCol = phrase ? resolveColumn(phrase, cols, profile).column : null;
+    if (!phrase && (profile.numericColumns || []).length === 1) sortCol = profile.numericColumns[0];
+    if (!sortCol) return phrase ? columnHelp(resolveColumn(phrase, cols, profile).candidates, cols) : 'Which numeric column should I rank by?';
+    const sorted = data.slice().filter((r) => numOrNull(r[sortCol]) !== null).sort((a, b) => numOrNull(a[sortCol]) - numOrNull(b[sortCol]));
+    const picked = /bottom|lowest|smallest/i.test(top[1]) ? sorted.slice(0, n) : sorted.slice(-n).reverse();
+    return top[1] + ' ' + n + ' by ' + sortCol + scope + ':\n' + mdTable(cols.slice(0, 8), picked.map((r) => cols.slice(0, 8).map((c) => r[c])));
+  }
+
+  const countBy = baseRest.match(/^(?:how many|count|distribution|breakdown|value counts?|frequencies)\b.*\b(?:by|of|per)\s+(.+)$/i);
+  if (countBy) {
+    const res = resolveColumn(countBy[1], cols, profile);
+    if (!res.column) return columnHelp(res.candidates, cols);
+    const counts = new Map();
+    for (const row of data) { const k = String(row[res.column] == null ? '(blank)' : row[res.column]); counts.set(k, (counts.get(k) || 0) + 1); }
+    const result = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, pct(v, data.length) + '%']);
+    return 'Counts by ' + res.column + scope + ':\n' + mdTable([res.column, 'count', 'percent'], result);
+  }
+
+  const unique = baseRest.match(/^(?:unique|distinct)\s+(?:values?\s+)?(?:of\s+|in\s+)?(.+)$/i);
+  if (unique) {
+    const res = resolveColumn(unique[1], cols, profile);
+    if (!res.column) return columnHelp(res.candidates, cols);
+    const counts = new Map();
+    for (const row of data) { const k = String(row[res.column] == null ? '(blank)' : row[res.column]); counts.set(k, (counts.get(k) || 0) + 1); }
+    return counts.size + ' unique value(s) in ' + res.column + scope + ':\n' + mdTable(['value', 'count'], [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25));
+  }
+
+  const filterM = baseRest.match(/^rows?\s+where\s+(.+)$/i);
+  if (filterM) {
+    const outRows = data.slice(0, 25).map((r) => cols.slice(0, 8).map((c) => r[c]));
+    return data.length + ' row(s) matched' + scope + ':\n' + (outRows.length ? mdTable(cols.slice(0, 8), outRows) : 'No rows.');
+  }
+
+  const describe = baseRest.match(/^(?:describe|statistics? (?:for|of)|summary stats? (?:for|of)|stats? (?:for|of))\s+(.+)$/i);
+  if (describe) {
+    const res = resolveColumn(describe[1], cols, profile);
+    if (!res.column) return columnHelp(res.candidates, cols);
+    const s = numericStats(data.map((r) => r[res.column]));
+    if (!s) return 'No numeric values in ' + res.column + '.';
+    return 'Statistics for ' + res.column + scope + ':\n' + mdTable(['metric', 'value'], [
+      ['count', s.n], ['missing', data.length - s.n], ['sum', round(s.sum, 2)], ['mean', round(s.mean, 2)],
+      ['std dev', round(s.sd, 2)], ['variance', round(s.variance, 2)], ['min', round(s.min, 2)],
+      ['q1', round(s.q1, 2)], ['median', round(s.median, 2)], ['q3', round(s.q3, 2)],
+      ['max', round(s.max, 2)], ['IQR', round(s.iqr, 2)], ['p90', round(s.p90, 2)],
+      ['p95', round(s.p95, 2)], ['p99', round(s.p99, 2)], ['CV', s.cv == null ? '—' : round(s.cv, 2)],
+      ['skew', round(s.skew, 2)], ['kurtosis', round(s.kurt, 2)], ['zeros', s.zeros],
+      ['negatives', s.negatives], ['IQR outliers', s.outliers.length],
+    ]);
+  }
+
+  const dist = baseRest.match(/^(?:distribution (?:of|for)|histogram (?:of|for)?)\s*(.*)$/i);
+  if (dist) {
+    const res = resolveColumn(dist[1], cols, profile);
+    if (!res.column) return columnHelp(res.candidates, cols);
+    return 'Distribution of ' + res.column + scope + ':\n```\n' + histogramText(data.map((r) => r[res.column])) + '\n```';
+  }
+
+  const corr = baseRest.match(/^(?:correlation (?:between|of)|correlate)\s+(.+?)\s+(?:and|with|,)\s+(.+)$/i);
+  if (corr) {
+    const a = resolveColumn(corr[1], cols, profile);
+    const b = resolveColumn(corr[2], cols, profile);
+    if (!a.column) return columnHelp(a.candidates, cols);
+    if (!b.column) return columnHelp(b.candidates, cols);
+    const r = pearson(data.map((x) => x[a.column]), data.map((x) => x[b.column]));
+    return r == null ? 'Not enough paired numeric values to correlate ' + a.column + ' and ' + b.column + '.'
+      : 'Pearson r between ' + a.column + ' and ' + b.column + scope + ': ' + round(r, 3) + ' (n = ' + data.length + ').';
+  }
+
+  const pctl = baseRest.match(/^(\d{1,3})(?:st|nd|rd|th)?\s+percentile (?:of|for)\s+(.+)$/i) || baseRest.match(/^p(\d{1,3})\s+of\s+(.+)$/i);
+  if (pctl) {
+    const res = resolveColumn(pctl[2], cols, profile);
+    if (!res.column) return columnHelp(res.candidates, cols);
+    const vals = data.map((r) => numOrNull(r[res.column])).filter((v) => v !== null).sort((a, b) => a - b);
+    return vals.length ? pctl[1] + 'th percentile of ' + res.column + scope + ': ' + round(quantile(vals, Number(pctl[1]) / 100), 2) + ' (n = ' + vals.length + ').' : 'No numeric values in ' + res.column + '.';
+  }
+
+  if (filters.length) {
+    const outRows = data.slice(0, 25).map((r) => cols.slice(0, 8).map((c) => r[c]));
+    return data.length + ' row(s) matched' + scope + ':\n' + (outRows.length ? mdTable(cols.slice(0, 8), outRows) : 'No rows.');
+  }
+  const outl = baseRest.match(/^(?:outliers?|anomalies) (?:in|of|for)\s+(.+)$/i);
+  if (outl) {
+    const res = resolveColumn(outl[1], cols, profile);
+    if (!res.column) return columnHelp(res.candidates, cols);
+    const s = numericStats(data.map((r) => r[res.column]));
+    if (!s || !s.outliers.length) return 'No IQR outliers in ' + res.column + '.';
+    const picked = data.filter((r) => s.outliers.indexOf(numOrNull(r[res.column])) >= 0).slice(0, 10);
+    return s.outliers.length + ' IQR outlier(s) in ' + res.column + scope + ':\n' + mdTable(cols.slice(0, 6), picked.map((r) => cols.slice(0, 6).map((c) => r[c])));
+  }
+  return null;
+}
+
 function runPdfQuery(question, pdf) {
   const q = (question || '').toLowerCase();
   const pageMatch = q.match(/\bpage\s+(\d+)\b/);
@@ -4445,6 +4764,10 @@ async function processSheet(file) {
 
 function processFile(file) {
   if (!file) return;
+  if (file.size > MAX_UPLOAD_BYTES) { showToast('File too large — limit is 25 MB.'); return; }
+  if ((state.pendingDocs.length || 0) + (state.pendingImages.length || 0) >= MAX_PENDING_FILES) {
+    showToast('Too many attachments — limit is 10.'); return;
+  }
   const name = file.name || '';
   if (file.type === 'application/pdf' || /\.pdf$/i.test(name)) { processPdf(file); return; }
   if (/\.(xlsx|xls|csv|tsv)$/i.test(name) || /spreadsheet|excel|csv/.test(file.type)) { processSheet(file); return; }
@@ -4455,7 +4778,7 @@ function processFile(file) {
 /* ── API payload ──────────────────────────── */
 function buildApiMessages(conv, opts) {
   const out = [];
-  const DATA_RULES = 'Data rules: every message already carries the context that applies to it — finance tables, peer tables, pasted text, files, images. Use it silently and open every answer with its substance. NEVER open a reply by inventorying the input or stating what is missing ("no image was attached", "you did not provide X", "I only have Y"). Never narrate attachments or absences. If no image is present, ignore the image-reading instructions entirely — do not mention images at all. When a comparison is requested, compare using every company table present in the message; do not ask the user to upload or paste data for a company whose table is already there. Never claim you cannot reach the internet or live data while a table or lookup note is in the message. If a note reports a failed lookup, say the lookup failed and offer to retry. A spreadsheet may contain several separate named tables in one sheet; treat each as its own dataset and use the one whose columns match the question, combining tables only when the question asks for a comparison. Profile, statistics, sample-row and raw-extract blocks are INTERNAL EVIDENCE, never text to reproduce: do not quote, paraphrase or list their metadata (means, standard deviations, ranges, column lists, sample rows) unless the user explicitly asks for those statistics. Open with the answer or insight, not a description of the data you received. When a note says an Excel workbook is attached, mention the download once in a short line and never reproduce the workbook as markdown.';
+  const DATA_RULES = 'Data rules: every message already carries the context that applies to it — finance tables, peer tables, pasted text, files, images. Use it silently and open every answer with its substance. NEVER open a reply by inventorying the input or stating what is missing ("no image was attached", "you did not provide X", "I only have Y"). Never narrate attachments or absences. If no image is present, ignore the image-reading instructions entirely — do not mention images at all. When a comparison is requested, compare using every company table present in the message; do not ask the user to upload or paste data for a company whose table is already there. Never claim you cannot reach the internet or live data while a table or lookup note is in the message. If a note reports a failed lookup, say the lookup failed and offer to retry. A spreadsheet may contain several separate named tables in one sheet; treat each as its own dataset and use the one whose columns match the question, combining tables only when the question asks for a comparison. Profile, statistics, sample-row and raw-extract blocks are INTERNAL EVIDENCE, never text to reproduce: do not quote, paraphrase or list their metadata (means, standard deviations, ranges, column lists, sample rows) unless the user explicitly asks for those statistics. Open with the answer or insight, not a description of the data you received. When a block labelled "Exact result computed locally from the spreadsheet" is present, its figures are authoritative: quote them verbatim in the answer and never recalculate, estimate, or replace them with numbers from profile or sample blocks. When a note says an Excel workbook is attached, mention the download once in a short line and never reproduce the workbook as markdown.';
   const base = ((state.settings.system || '').trim() + (state.deepThink ? '\n\nThink step by step and verify your reasoning before answering.' : '')).trim();
   const sheet = conv && conv.sheetContext;
   const sheetBlock = sheet && sheet.analysis
@@ -4759,7 +5082,7 @@ function tableRelationMap(tables) {
 function tableEvidence(t, question) {
   const cols = t.columns.slice(0, 8);
   const sample = mdTable(cols, t.rows.slice(0, 5).map((r) => cols.map((c) => r[c])));
-  const exact = runDataQuery(question, t.rows, t.profile) || 'No exact query result for this question.';
+  const exact = exactWorkbookQuery(question, t.rows, t.profile) || 'No exact query result for this question.';
   return 'Table: ' + t.name + (t.ref ? ' (' + t.sheet + '!' + t.ref + ')' : '') +
     '\nColumns: ' + t.columns.join(', ') +
     '\nProfile:\n' + profileToMarkdown(t.profile) +
@@ -4869,7 +5192,9 @@ async function jsonChat(messages, provider, model, signal) {
 
 async function jsonRoute(messages, signal) {
   const current = state.settings.provider;
-  const order = [current, ...Object.keys(PROVIDER_LABEL).filter((p) => p !== current)];
+  const order = state.settings.directApi
+    ? [current]
+    : [current, ...Object.keys(PROVIDER_LABEL).filter((p) => p !== current)];
   let lastError = null;
   for (const provider of order) {
     const model = provider === current ? activeModel() : modelForProvider(provider);

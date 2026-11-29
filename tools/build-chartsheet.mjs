@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const outDir = fileURLToPath(new URL('../vendor/', import.meta.url));
+const outDir = fileURLToPath(new URL('../public/vendor/', import.meta.url));
 mkdirSync(outDir, { recursive: true });
 
 await build({
@@ -13,10 +13,10 @@ await build({
   globalName: 'ChartsheetWeb',
   platform: 'browser',
   target: 'es2019',
-  outfile: fileURLToPath(new URL('../vendor/chartsheet.web.js', import.meta.url)),
+  outfile: fileURLToPath(new URL('../public/vendor/chartsheet.web.js', import.meta.url)),
 });
 
-const outFile = fileURLToPath(new URL('../vendor/chartsheet.web.js', import.meta.url));
+const outFile = fileURLToPath(new URL('../public/vendor/chartsheet.web.js', import.meta.url));
 // chartsheet asks for a Node Buffer; browsers have none, so work in Uint8Array throughout.
 const patched = readFileSync(outFile, 'utf8')
   .replaceAll('generateAsync({type:"nodebuffer",compression:"DEFLATE"})', 'generateAsync({type:"uint8array",compression:"DEFLATE"})')

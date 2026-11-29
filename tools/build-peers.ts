@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { read as readXlsx, utils as xlsxUtils } from 'xlsx';
 
 const SRC = process.argv[2] || String.raw`C:\Users\x1-ca\Downloads\ticker_full_dataset_v2.xlsx`;
-const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'peers.json.gz');
+const OUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'peers.json.gz');
 
 /** Regional German exchanges + pink sheets: not Yahoo-compatible ticker formats,
  *  duplicate the primary listing, and are illiquid. */
