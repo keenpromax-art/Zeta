@@ -1,7 +1,7 @@
 {
-  "name": "Zeta — Vision Chat",
+  "name": "Zeta — Data & Excel Analyst",
   "short_name": "Zeta",
-  "description": "Vision-first AI work chat. Paste any image — report, screenshot, diagram, handwritten notes — and work with it.",
+  "description": "Analyze Excel workbooks, CSVs and PDFs: profile tables, compute exact answers and build charts. Also reads images and looks up stock fundamentals.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",

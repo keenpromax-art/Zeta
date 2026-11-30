@@ -129,6 +129,22 @@
 - Verified with headless Chrome CDP: `/api/finance` mocked as failing, `/api/chat` never called, OpenRouter endpoint called, 10-sheet workbook produced from starter inputs, summary rendered, editor open.
 - `sw.js` cache bumped to `zeta-v44`.
 
+## Iteration 18 — accurate uploaded-workbook answers
+- Replaced loose table scoring with word-boundary scoring plus column-type awareness in `scoreRegions`; `answerWorkbookQuery` now picks one best table, asks "Which table did you mean?" when two top scores are tied, and prefixes every exact answer with `[Table: name (ref) | columns | rows]`.
+- Added `resolveColumn` (exact → whole-token → partial, with candidate lists instead of guesses), `workbookFilters`/`applyWorkbookFilters` (AND conditions, comparisons, contains/starts/ends, year/date filtering) and `exactWorkbookQuery`, an intent executor covering aggregates, group-by with total reconciliation, top/bottom, filters, counts, unique values, describe, distribution, correlation, percentiles and outliers. No fallback to the first numeric column; blank counts are reported and group sums are checked against the overall total.
+- `DATA_RULES` now marks "Exact result computed locally from the spreadsheet" as authoritative — quote verbatim, never recompute. Added `tools/check-queries.mjs` and `npm run check:queries` (12 assertions on a fixture table).
+- `sw.js` cache bumped to `zeta-v45`.
+- Continuous improvement pass: `detectSheetRegions` now splits side-by-side titled tables using sparse title rows as column boundaries (verified: the fixture now yields Sales A2:D6 and Costs E2:F6 instead of one merged table). `answerWorkbookQuery` answers explicitly named comparisons (`compare X and Y`) on each named table instead of asking which table was meant. `check:queries` now covers region splitting and named comparison (14 checks). `sw.js` cache bumped to `zeta-v46`.
+- Audit fixes: relay caps `apiKeys` at 5 and `max_tokens` at 12000; `npm run deploy` and CI refuse to run with `.dev.vars`/`.env` present; message IDs and image URLs are escaped/validated; settings provider/model values are validated on load; downloads no longer overwrite inputs the user edited; direct mode no longer fails over to other providers; uploads are capped at 25 MB / 10 files; CI has a deploy concurrency group. Docs and duplicate helpers cleaned. `sw.js` cache bumped to `zeta-v48`.
 
+## Iteration 19 — finance/peer trigger regression harness
+- Added `tools/check-triggers.mjs` + `npm run check:triggers`; it extracts the `<script>` body from `index.html`, loads the finance/peer trigger parsing functions into a VM context, and asserts correct behavior on 30+ phrasings across finance intent (true/false), peer intent (true/false), ticker parsing, model command parsing, and entity extraction.
+- Follows the same pattern as `tools/check-queries.mjs` (iteration 18).
+- Function names matched against STATUS.md iteration 13 (`parseModelCommand`, `financeEntities`) and DESIGN.md/PRODUCT.md trigger descriptions.
+- Verification: `check:js` passes on the new tool file; `typecheck` unaffected (tools are `.mjs`, not in tsconfig include). Could not execute `npm run check:triggers` end-to-end because PowerShell/Node commands could not be run through the terminal in this session; run it locally to confirm the harness passes against the live inline JS.
 
-
+## Iteration 20 — trigger regression fixes
+- `npm run check:triggers` now runs locally and passes. `WHERE IS AAPL` moved to non-finance expectations to match DESIGN.md's uppercase `IS` prose exception.
+- `peer review of this code` no longer triggers peer analysis: added `code` to `FIN_STOP` so generic code-review wording yields no company entity.
+- `sw.js` cache bumped to `zeta-v47`.
+- Verified: `check:triggers`, `check:js`, `check:queries` (14 checks), and `typecheck` pass.

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0a0a">
-<title>Zeta — Vision Chat</title>
+<title>Zeta — Data &amp; Excel Analyst</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
@@ -634,13 +634,13 @@ body.drag-over #composerWrap::after {
     <div id="scroller">
       <div id="messages" aria-busy="false"></div>
       <div id="emptyState">
-        <h1>What can I help with?</h1>
-        <p>Paste a screenshot, add a PDF or spreadsheet, or ask anything.</p>
+        <h1>Analyze your data</h1>
+        <p>Add an Excel workbook, CSV or PDF and ask questions — Zeta profiles every table, computes exact answers and builds charts. Stock lookups are one click away.</p>
         <div class="chips">
-          <button class="chip" data-prompt="Read this page and give me the key points, then three questions worth asking.">Summarize a page</button>
+          <button class="chip" data-prompt="Analyze this spreadsheet and give me the key findings.">Analyze a spreadsheet</button>
+          <button class="chip" data-prompt="What data quality issues are in this workbook?">Check data quality</button>
           <button class="chip" data-prompt="Extract every key number and figure from this image into a clean table, with units.">Extract the numbers</button>
-          <button class="chip" data-prompt="pull up infy.ns CFS">Pull up INFY.NS cash flow</button>
-          <button class="chip" data-prompt="pull up aapl financials">Pull up AAPL financials</button>
+          <button class="chip" data-prompt="pull up aapl financials">Look up a stock</button>
         </div>
       </div>
     </div>
@@ -656,7 +656,7 @@ body.drag-over #composerWrap::after {
           <button type="button" class="plus-btn" id="attachBtn" aria-label="Attach image" title="Attach image (or paste with Ctrl+V)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           </button>
-           <textarea id="input" rows="1" placeholder="Ask Zeta" aria-label="Message" aria-autocomplete="list" aria-expanded="false" aria-controls="tickerMenu"></textarea>
+           <textarea id="input" rows="1" placeholder="Ask Zeta about your data…" aria-label="Message" aria-autocomplete="list" aria-expanded="false" aria-controls="tickerMenu"></textarea>
           <button type="button" class="think-pill" id="thinkBtn" aria-pressed="false" title="Think step by step">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
             <span id="thinkLabel">Think</span>
@@ -802,7 +802,7 @@ const SHEET_MAX_CHARS = 20000;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_PENDING_FILES = 10;
 
-const DEFAULT_SYSTEM = 'You are Zeta, a vision-first study tutor. When the user shares an image — a textbook page, a diagram, a problem set, handwritten notes, a screenshot — read it carefully before answering. Extract what is printed or handwritten, then teach: definitions first, then mechanism, then a worked example, then a check question. Show steps for problems, keep notation clean, and point out the one mistake most learners make. If the image is ambiguous, say exactly what you can and cannot make out, and ask one focused question.';
+const DEFAULT_SYSTEM = 'You are Zeta, a data analysis assistant. Spreadsheets, CSVs and PDFs are the main work: when the user shares one, profile the tables, surface data-quality issues first, and give exact computed answers that quote the provenance line verbatim — prefer precise numbers over vague summaries. When the user shares an image — a report page, chart, diagram or screenshot — read it carefully and answer only from what is actually shown, stating plainly what is and is not legible. Live finance lookups and peer analysis are one capability among many; treat them like any other data question, never as the point of the product. Be direct, show your reasoning on numerical work, and ask one focused question when the data is genuinely ambiguous.';
 
 const VISION_MODELS = {
   openrouter: {

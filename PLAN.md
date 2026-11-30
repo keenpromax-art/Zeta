@@ -5,7 +5,7 @@ Each iteration: pick the first unchecked item, implement it, verify it, mark it 
 - [x] Add a repeatable inline-JS syntax check (`npm run check:js`) and update AGENTS.md verification notes.
 - [x] Persist the Think toggle across sessions in settings and verify with a browser check.
 - [x] Support nested markdown lists in `renderMarkdown` without regressing flat lists, tables or code cards.
-- [ ] Add a generated-phrasing regression harness for finance/peer trigger parsing (`npm run check:triggers`).
+- [x] Add a generated-phrasing regression harness for finance/peer trigger parsing (`npm run check:triggers`).
 - [ ] Audit icon-only controls for accessible names and fix any gaps found.
 - [ ] Add a one-click "copy conversation as markdown" action with no layout change to the top bar.
 - [ ] Improve scanned-PDF page detection to avoid rendering text-light-but-valid pages as images.

@@ -71,7 +71,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   const clientKeys = Array.isArray(body.apiKeys)
-    ? body.apiKeys.filter((k): k is string => typeof k === 'string' && !!k.trim()).map((k) => k.trim())
+    ? body.apiKeys.filter((k): k is string => typeof k === 'string' && !!k.trim()).slice(0, 5).map((k) => k.trim())
     : [];
   const serverKey = env && env[provider.env] ? String(env[provider.env]).trim() : '';
   const keys = clientKeys.length ? clientKeys : serverKey ? [serverKey] : [];
@@ -85,7 +85,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     messages: body.messages,
     stream,
     temperature: typeof body.temperature === 'number' ? body.temperature : 0.4,
-    max_tokens: typeof body.max_tokens === 'number' ? Math.min(body.max_tokens, 32768) : 15000,
+    max_tokens: typeof body.max_tokens === 'number' ? Math.max(256, Math.min(body.max_tokens, 12000)) : 8000,
   });
 
   let lastError = 'Unknown provider error.';
