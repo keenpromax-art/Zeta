@@ -23,6 +23,7 @@ interface ChatRequestBody {
   stream?: boolean;
   temperature?: number;
   max_tokens?: number;
+  reasoning?: { effort?: string };
 }
 
 const PROVIDERS: Record<string, ProviderDef> = {
@@ -86,6 +87,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     stream,
     temperature: typeof body.temperature === 'number' ? body.temperature : 0.4,
     max_tokens: typeof body.max_tokens === 'number' ? Math.max(256, Math.min(body.max_tokens, 12000)) : 8000,
+    ...(body.provider === 'openrouter' && body.reasoning?.effort ? { reasoning: { effort: body.reasoning.effort } } : {}),
   });
 
   let lastError = 'Unknown provider error.';
