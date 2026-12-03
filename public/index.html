@@ -285,7 +285,6 @@ body.sidebar-collapsed #hamburger { display: flex; }
 .workbook-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
 .download-btn.edit { background: rgba(255,255,255,.05); border-color: var(--line-strong); color: var(--text); }
 .download-btn.edit:hover { background: var(--surface-hover); }
-.stream-plain { white-space: pre-wrap; word-break: break-word; }
 
 /* ── Composer ────────────────────────────── */
 #composerWrap {
@@ -1434,6 +1433,7 @@ function inlineFormat(escaped) {
   s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
   s = s.replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<em>$2</em>');
   s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  s = s.replace(/&lt;(sub|sup)&gt;([^<\n]*?)&lt;\/\1&gt;/g, (_, tag, inner) => '<' + tag + '>' + inner + '</' + tag + '>');
   return s;
 }
 
@@ -1689,13 +1689,6 @@ function renderMessages() {
 
 let streamFrame = 0;
 let streamTarget = null;
-function streamingMarkup(text) {
-  const t = String(text || '');
-  if (t.length > 12000 || /\$\$|\\\(|\\\[/.test(t)) {
-    return '<div class="stream-plain">' + escapeHtml(t) + '</div>';
-  }
-  return renderMarkdown(t);
-}
 function updateAssistantStreaming(msg) {
   streamTarget = msg;
   if (streamFrame) return;
@@ -1705,7 +1698,7 @@ function updateAssistantStreaming(msg) {
     streamTarget = null;
     if (!m) return;
     const row = els.messages.querySelector('.msg.assistant[data-id="' + m.id + '"] .assistant-body');
-    if (row) row.innerHTML = streamingMarkup(m.text) + '<span class="cursor-blink"></span>';
+    if (row) row.innerHTML = renderMarkdown(m.text) + '<span class="cursor-blink"></span>';
     scrollToBottom(false);
     updateJumpButton();
   });
