@@ -7,16 +7,16 @@
 <title>Zeta — Data &amp; Excel Analyst</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.15.0/dist/jspreadsheet.min.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsuites@5/dist/jsuites.min.css">
-<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jsuites@5/dist/jsuites.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.15.0/dist/index.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.15.0/dist/jspreadsheet.min.css" integrity="sha384-io3pcA61LcJlolAbt5k5CMoOT8lfUOCcJi9jF1i4WUSsU9E190YdrThRc8NlZLtb" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsuites@5/dist/jsuites.min.css" integrity="sha384-wgFgOKSAlrbIQEmYFUAuO2hYr/N8bV+tKSqLzpuklPXBIiagT1dbKT72isv+XTeO" crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" integrity="sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsuites@5/dist/jsuites.min.js" integrity="sha384-eOcZ+b6VsYbty3lkCGAyj7JvAFQaz6NkoJvdAhnpKV+99cuCtlhEg78voexdlGWM" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspreadsheet-ce@4.15.0/dist/index.min.js" integrity="sha384-XGcCHvjJldMSgaRj+R4YBPSHXcjC2wvyXQfgAns2n+uASJDAPEDmL6b4PGdA2De9" crossorigin="anonymous"></script>
 <script src="/vendor/chartsheet.web.js"></script>
 <style>
 :root {
@@ -55,10 +55,8 @@ body {
 }
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 input, textarea, select { font: inherit; }
-::-webkit-scrollbar { width: 7px; height: 7px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 10px; }
-::-webkit-scrollbar-thumb:hover { background: #525252; }
+::-webkit-scrollbar { display: none; }
+* { scrollbar-width: none; }
 :focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; border-radius: 6px; }
 #input:focus-visible { outline: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
@@ -970,13 +968,14 @@ function loadSettings() {
       if (!VISION_MODELS[p]) delete parsed.models[p];
       else if (![...groups.free, ...groups.paid].some(([slug]) => slug === parsed.models[p])) parsed.models[p] = VISION_MODELS[p].free[0][0];
     }
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
     return {
       ...d,
       ...parsed,
-      models: { ...d.models, ...(parsed.models || {}) },
-      customModels: { ...d.customModels, ...(parsed.customModels || {}) },
-      keys: { ...d.keys, ...(parsed.keys || {}) },
-      system: parsed.system || d.system,
+      models: { ...d.models, ...obj(parsed.models) },
+      customModels: { ...d.customModels, ...obj(parsed.customModels) },
+      keys: { ...d.keys, ...obj(parsed.keys) },
+      system: typeof parsed.system === 'string' ? parsed.system : d.system,
     };
   } catch { return defaultSettings(); }
 }
@@ -1099,7 +1098,8 @@ async function downloadWorkbook(msg) {
           const values = w.values || (w.values = {});
           const edited = new Set(w.editedKeys || []);
           const keep = (key) => !edited.has(key);
-          b.price = q.price; b.beta = q.beta;
+          if (q.price != null) b.price = q.price;
+          if (q.beta != null) b.beta = q.beta;
           if (keep('eps')) b.eps = q.eps;
           if (keep('rev0')) b.revenue = q.revenue;
           if (keep('low52')) b.low52 = q.fiftyTwoWeekLow != null ? q.fiftyTwoWeekLow : b.low52;
@@ -1283,7 +1283,15 @@ function loadConversations() {
       createdAt: Number(c.createdAt) || now(),
       updatedAt: Number(c.updatedAt) || Number(c.createdAt) || now(),
       messages: Array.isArray(c.messages)
-        ? c.messages.filter((m) => m && typeof m === 'object' && (m.role === 'user' || m.role === 'assistant'))
+        ? c.messages.filter((m) => m && typeof m === 'object' && (m.role === 'user' || m.role === 'assistant')).map((m) => {
+          for (const key of ['images', 'files', 'tableFindings']) if (m[key] != null && !Array.isArray(m[key])) m[key] = [];
+          if (m.peers && typeof m.peers === 'object') {
+            for (const key of ['peers', 'benchmarks', 'business', 'risks']) if (!Array.isArray(m.peers[key])) m.peers[key] = [];
+          }
+          if (m.finance && typeof m.finance !== 'object') delete m.finance;
+          if (m.peers && typeof m.peers !== 'object') delete m.peers;
+          return m;
+        })
         : [],
     }));
   } catch { return []; }
@@ -1296,10 +1304,9 @@ function persistConversations() {
   const clone = JSON.parse(json);
   const pruneOrder = [];
   for (const conv of clone) for (const msg of conv.messages) if (msg.images && msg.images.length) pruneOrder.push(msg);
-  // pruneOrder is newest-first; walk from the end so the oldest images go first
+  pruneOrder.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
   let dropped = 0;
-  for (let i = pruneOrder.length - 1; i >= 0; i -= 1) {
-    const msg = pruneOrder[i];
+  for (const msg of pruneOrder) {
     msg.images = []; msg.imageNote = '[images removed to save space]'; dropped += 1;
     try { localStorage.setItem(LS.conv, JSON.stringify(clone)); showToast(dropped + ' old image(s) pruned — storage was full.'); return; } catch { /* keep pruning */ }
   }
@@ -2098,7 +2105,10 @@ function parseModelCommand(msg) {
   let years = 2;
   const ny = text.match(/\b(\d{1,2})\s*(?:years?|yrs?|fys?)\b/i) || text.match(/\b(\d{1,2})\s+(?:financial\s+|annual\s+)?statements?\b/i);
   if (ny) { const v = parseInt(ny[1], 10); if (v >= 1 && v <= 6) years = v; }
-  else if (/\bthree\s+(?:years?|fiscal\s+years?|statements?)\b/.test(low)) years = 3;
+  else {
+    const wy = low.match(/\b(two|three|four|five|six)\s+(?:years?|fiscal\s+years?|statements?)\b/);
+    if (wy) years = ['two', 'three', 'four', 'five', 'six'].indexOf(wy[1]) + 2;
+  }
 
   let year = null;
   const ym = text.match(/\b(19|20)\d{2}\b/);
@@ -2410,8 +2420,7 @@ function buildStatementsWorkbook(fin, years) {
     const st = src[type];
     if (!st || !st.lines || !st.lines.length || !st.periods || !st.periods.length) continue;
     const take = Math.min(n, st.periods.length);
-    const start = st.periods.length - take;
-    const periods = st.periods.slice(start);
+    const periods = st.periods.slice(0, take);
     const aoa = [
       [fin.name + ' (' + fin.ticker + ')'].concat(periods),
       [statementLabel(type) + ' · ' + st.period, fin.currency || ''].concat(periods.map(() => '')),
@@ -2419,7 +2428,7 @@ function buildStatementsWorkbook(fin, years) {
       ['Line item'].concat(periods),
     ];
     for (const l of st.lines) {
-      aoa.push([l.name].concat(l.values.slice(start).map((v) => (v && v.raw !== null && v.raw !== undefined) ? Number(v.raw) : null)));
+      aoa.push([l.name].concat(l.values.slice(0, take).map((v) => (v && v.raw !== null && v.raw !== undefined) ? Number(v.raw) : null)));
     }
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), xlsxSheetName(statementLabel(type)));
     added += 1;
@@ -2547,12 +2556,25 @@ function buildCompsWorkbook(list) {
   return xlsxFinish(wb, safeFileName(companies[0].ticker || companies[0].name) + '_comps.xlsx');
 }
 
+const SAFE_XLSX_FNS = new Set(['SUM', 'AVERAGE', 'AVERAGEA', 'MEDIAN', 'MIN', 'MAX', 'NPV', 'IRR', 'PMT', 'COUNT', 'COUNTA', 'COUNTIF', 'SUMIF', 'PERCENTILE', 'PERCENTILE.INC', 'INDEX', 'MATCH', 'IF', 'ABS', 'SQRT', 'ROUND', 'POWER', 'AND', 'OR', 'NOT']);
+function safeXlsxFormula(f) {
+  if (typeof f !== 'string' || f.length > 500) return false;
+  if (!/^=?[A-Za-z0-9$_.+\-*/^%(),<>="'&!\s]*$/.test(f)) return false;
+  const names = f.match(/[A-Za-z_][A-Za-z0-9_.]*(?=\s*\()/g) || [];
+  return names.every((n) => SAFE_XLSX_FNS.has(n.toUpperCase()));
+}
 function validateWorkbookSpec(spec) {
   if (!spec || !Array.isArray(spec.sheets) || !spec.sheets.length || spec.sheets.length > 10) return null;
   const out = [];
   for (const s of spec.sheets) {
     if (!s || typeof s.name !== 'string' || !Array.isArray(s.rows) || !s.rows.length || s.rows.length > 500) return null;
-    out.push({ name: xlsxSheetName(s.name), rows: s.rows.slice(0, 500).map((r) => Array.isArray(r) ? r.slice(0, 30) : [r]) });
+    const rows = [];
+    for (const r of s.rows.slice(0, 500)) {
+      const row = Array.isArray(r) ? r.slice(0, 30) : [r];
+      for (const v of row) if (v && typeof v === 'object' && typeof v.f === 'string' && !safeXlsxFormula(v.f)) return null;
+      rows.push(row);
+    }
+    out.push({ name: xlsxSheetName(s.name), rows });
   }
   return out;
 }
@@ -2827,8 +2849,8 @@ function computeModel(plan, values) {
   const valPe = inp.eps ? inp.eps * inp.compsPe : null;
   const valPs = inp.shares ? inp.rev0 * inp.compsPs / inp.shares : null;
   const vals = [valDcf, valPe, valPs].filter((v) => v != null && Number.isFinite(v));
-  const wsum = (inp.wDcf || 0) + (inp.wPe || 0) + (inp.wPs || 0);
-  const weighted = vals.length ? ((valDcf || 0) * inp.wDcf + (valPe || 0) * inp.wPe + (valPs || 0) * inp.wPs) / (wsum || 1) : null;
+  const wsum = (valDcf != null ? inp.wDcf || 0 : 0) + (valPe != null ? inp.wPe || 0 : 0) + (valPs != null ? inp.wPs || 0 : 0);
+  const weighted = vals.length && wsum ? ((valDcf || 0) * inp.wDcf + (valPe || 0) * inp.wPe + (valPs || 0) * inp.wPs) / wsum : null;
   out['val.dcf'] = valDcf; out['val.pe'] = valPe; out['val.ps'] = valPs;
   out['val.weighted'] = weighted;
   out['val.low'] = vals.length ? Math.min.apply(null, vals.concat(inp.low52 ? [inp.low52] : [])) : null;
@@ -3084,9 +3106,9 @@ function buildOperatingPlan(fin, peers) {
   put(V, []);
   put(V, ['Method', 'Implied / share', 'Weight', 'Contribution']);
   set(V, 'A13', 'DCF'); formula(V, 'B13', "='DCF'!B13", 'val.dcf', '#,##0.00'); set(V, 'C13', input('wDcf', 'DCF weight', inp.wDcf, '0.0%')); formula(V, 'D13', '=B13*C13', 'val.contrib.dcf', '#,##0.00');
-  set(V, 'A14', 'P/E comps'); formula(V, 'B14', '=B7*B5', 'val.pe', '#,##0.00'); set(V, 'C14', input('wPe', 'P/E weight', inp.wPe, '0.0%')); formula(V, 'D14', '=B14*C14', 'val.contrib.pe', '#,##0.00');
+  set(V, 'A14', 'P/E comps'); formula(V, 'B14', '=IF(B7>0,B7*B5,"")', 'val.pe', '#,##0.00'); set(V, 'C14', input('wPe', 'P/E weight', inp.wPe, '0.0%')); formula(V, 'D14', '=IF(B7>0,B14*C14,0)', 'val.contrib.pe', '#,##0.00');
   set(V, 'A15', 'P/S comps'); formula(V, 'B15', '=B8*B6/' + R.shares, 'val.ps', '#,##0.00'); set(V, 'C15', input('wPs', 'P/S weight', inp.wPs, '0.0%')); formula(V, 'D15', '=B15*C15', 'val.contrib.ps', '#,##0.00');
-  set(V, 'A17', 'Weighted value'); formula(V, 'B17', '=SUM(D13:D15)', 'val.weighted', '#,##0.00');
+  set(V, 'A17', 'Weighted value'); formula(V, 'B17', '=IF(SUM(C13:C15)>0,SUM(D13:D15)/SUM(C13:C15),"")', 'val.weighted', '#,##0.00');
   set(V, 'A18', 'Current price'); set(V, 'B18', { v: base.price, key: 'price.now', fmt: '#,##0.00' });
   set(V, 'A19', 'Upside / (downside)'); formula(V, 'B19', '=B17/B18-1', 'val.upside', '0.0%');
   set(V, 'A20', 'Range low'); formula(V, 'B20', '=MIN(B13:B15,B9)', 'val.low', '#,##0.00');
@@ -3393,10 +3415,7 @@ async function updateTickerSuggestions() {
       else if (n.startsWith(q)) rank = 1;
       else if (t.includes(q)) rank = 2;
       else if (n.includes(q)) rank = 3;
-      if (rank >= 0) {
-        hits.push({ e, rank });
-        if (hits.length > 400) break;
-      }
+        if (rank >= 0) hits.push({ e, rank });
     }
     const suffixRank = (t) => { const s = t.slice(t.lastIndexOf('.')); const i = TICKER_SUFFIX_PREF.indexOf(s); return i < 0 ? 99 : i; };
     hits.sort((a, b) => a.rank - b.rank || suffixRank(a.e.ticker) - suffixRank(b.e.ticker) || b.e.cap - a.e.cap);
@@ -3684,10 +3703,11 @@ const numOrNull = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   let s = String(value).trim();
   const negative = /^\(.*\)$/.test(s) || /^[−–-]/.test(s);
+  const asPercent = /%\)?$/.test(s);
   s = s.replace(/^[−–-]/, '').replace(/[(),$%\s]/g, '');
   if (!s) return null;
   const n = Number(s);
-  return Number.isFinite(n) ? (negative ? -n : n) : null;
+  return Number.isFinite(n) ? (negative ? -n : n) / (asPercent ? 100 : 1) : null;
 };
 const isBlank = (value) => value === null || value === undefined || (typeof value === 'string' && !value.trim());
 const isDateLike = (value) => {
@@ -3706,6 +3726,12 @@ const round = (n, d = 3) => (Number.isFinite(n) ? Number(n.toFixed(d)) : 0);
 const pct = (n, d) => (d ? round((100 * n) / d, 2) : 0);
 const mdCell = (value) => String(value === null || value === undefined ? '' : value).replace(/\|/g, '\\|').replace(/\n/g, ' ').slice(0, 90);
 const SHEET_MAX_REGION_ROWS = 2000;
+function sheetRangeLimit(ws) {
+  const r = XLSX.utils.decode_range((ws && ws['!ref']) || 'A1');
+  r.e.r = Math.min(r.e.r, r.s.r + SHEET_MAX_REGION_ROWS * 5 - 1);
+  r.e.c = Math.min(r.e.c, 99);
+  return r;
+}
 const SHEET_FULL_REGIONS = 8;
 const SHEET_REGION_SAMPLE = 5;
 
@@ -3715,9 +3741,9 @@ const cellText = (v) => {
   return String(v).trim();
 };
 function detectSheetRegions(sheetName, ws) {
-  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
+  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true, range: sheetRangeLimit(ws) });
   if (!grid.length) return [];
-  const width = Math.max(...grid.map((r) => r.length));
+  const width = grid.reduce((m, r) => Math.max(m, r.length), 0);
   for (const row of grid) while (row.length < width) row.push(null);
   for (const merge of ws['!merges'] || []) {
     if (merge.s.r !== merge.e.r || merge.s.r >= grid.length) continue;
@@ -4360,7 +4386,7 @@ function workbookFilters(question, rows, cols, profile) {
   const year = rest.match(/\bin\s+(?:fy\s*)?((?:19|20)\d{2})\b/i);
   if (year) {
     rest = rest.replace(/\bin\s+(?:fy\s*)?((?:19|20)\d{2})\b/i, ' ');
-    let dc = (profile && profile.dateColumns && profile.dateColumns[0]) || cols.find((c) => /date|year|period|month|quarter/i.test(c));
+    let dc = (profile && profile.datetimeColumns && profile.datetimeColumns[0]) || cols.find((c) => /date|year|period|month|quarter/i.test(c));
     if (!dc && rows.length) dc = cols.find((c) => rows.some((r) => isDateLike(r[c])));
     if (dc) filters.push({ col: dc, op: 'year', val: year[1] });
     else filters.push({ unresolved: 'No date or year column found for the year filter.' });
@@ -4411,6 +4437,7 @@ function exactWorkbookQuery(question, rows, profile) {
   const filtered = applyWorkbookFilters(rows, filters);
   const data = filtered.rows;
   const notes = filtered.notes.slice();
+  if (notes.length) return notes.join(' ');
   const scope = filters.length ? ' (after ' + filters.length + ' filter' + (filters.length === 1 ? '' : 's') + ')' : '';
 
   if (/\b(missing|blank|empty values)\b/.test(q)) {
@@ -4568,10 +4595,6 @@ function exactWorkbookQuery(question, rows, profile) {
     return vals.length ? pctl[1] + 'th percentile of ' + res.column + scope + ': ' + round(quantile(vals, Number(pctl[1]) / 100), 2) + ' (n = ' + vals.length + ').' : 'No numeric values in ' + res.column + '.';
   }
 
-  if (filters.length) {
-    const outRows = data.slice(0, 25).map((r) => cols.slice(0, 8).map((c) => r[c]));
-    return data.length + ' row(s) matched' + scope + ':\n' + (outRows.length ? mdTable(cols.slice(0, 8), outRows) : 'No rows.');
-  }
   const outl = baseRest.match(/^(?:outliers?|anomalies) (?:in|of|for)\s+(.+)$/i);
   if (outl) {
     const res = resolveColumn(outl[1], cols, profile);
@@ -4580,6 +4603,10 @@ function exactWorkbookQuery(question, rows, profile) {
     if (!s || !s.outliers.length) return 'No IQR outliers in ' + res.column + '.';
     const picked = data.filter((r) => s.outliers.indexOf(numOrNull(r[res.column])) >= 0).slice(0, 10);
     return s.outliers.length + ' IQR outlier(s) in ' + res.column + scope + ':\n' + mdTable(cols.slice(0, 6), picked.map((r) => cols.slice(0, 6).map((c) => r[c])));
+  }
+  if (filters.length) {
+    const outRows = data.slice(0, 25).map((r) => cols.slice(0, 8).map((c) => r[c]));
+    return data.length + ' row(s) matched' + scope + ':\n' + (outRows.length ? mdTable(cols.slice(0, 8), outRows) : 'No rows.');
   }
   return null;
 }
@@ -4719,14 +4746,14 @@ async function processSheet(file) {
       const found = detectSheetRegions(name, ws);
       if (found.length) regions.push(...found);
       else {
-        const allRows = XLSX.utils.sheet_to_json(ws, { defval: null, raw: true, cellDates: true });
+        const allRows = XLSX.utils.sheet_to_json(ws, { defval: null, raw: true, cellDates: true, range: sheetRangeLimit(ws) });
         if (allRows.length) regions.push({
           kind: 'region', sheet: name, name: 'Table 1', ref: '',
           rows: allRows.slice(0, SHEET_MAX_REGION_ROWS),
           profile: profileSheet(allRows.slice(0, 20000)), columns: Object.keys(allRows[0]), totalRows: 0,
         });
       }
-      const lines = XLSX.utils.sheet_to_csv(ws, { blankrows: false }).split('\n');
+      const lines = XLSX.utils.sheet_to_csv(ws, { blankrows: false, range: sheetRangeLimit(ws) }).split('\n');
       rawSheets.push('Sheet: ' + name + '\n' + lines.slice(0, SHEET_MAX_ROWS).join('\n') + (lines.length > SHEET_MAX_ROWS ? '\n… (' + (lines.length - SHEET_MAX_ROWS) + ' more rows)' : ''));
     }
     const analysis = 'Analyst profile — ' + file.name + '\n\n' + regionsToAnalysis(regions, file.name) + '\n\n---\n\n' + clipText(rawSheets.join('\n\n'), SHEET_MAX_CHARS);
@@ -5018,14 +5045,18 @@ async function chatFetch(body, signal) {
   if (state.settings.directApi) {
     const provider = body.provider || state.settings.provider;
     const keys = parsedKeysFor(provider);
-    const key = (keys && keys[0]) || '';
-    if (!key) throw new Error('No API key for ' + provider + '. Add one in Settings.');
-    const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + key, 'HTTP-Referer': location.origin };
-    if (provider === 'openrouter') headers['X-Title'] = 'Zeta Vision Chat';
-    return fetch(DIRECT_CHAT_URL[provider], {
-      method: 'POST', headers, signal,
-      body: JSON.stringify({ model: body.model, messages: body.messages, stream: body.stream, temperature: 0.4, max_tokens: body.max_tokens, ...thinkParams(provider) }),
-    });
+    if (!keys.length) throw new Error('No API key for ' + provider + '. Add one in Settings.');
+    let last = null;
+    for (const key of keys) {
+      const headers = { 'content-type': 'application/json', authorization: 'Bearer ' + key, 'HTTP-Referer': location.origin };
+      if (provider === 'openrouter') headers['X-Title'] = 'Zeta Vision Chat';
+      last = await fetch(DIRECT_CHAT_URL[provider], {
+        method: 'POST', headers, signal,
+        body: JSON.stringify({ model: body.model, messages: body.messages, stream: body.stream, temperature: 0.4, max_tokens: body.max_tokens, ...thinkParams(provider) }),
+      });
+      if (last.ok || ![401, 403, 429].includes(last.status)) return last;
+    }
+    return last;
   }
   return fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
 }
@@ -5184,7 +5215,7 @@ async function jsonRoute(messages, signal) {
   const current = state.settings.provider;
   const order = state.settings.directApi
     ? [current]
-    : [current, ...Object.keys(PROVIDER_LABEL).filter((p) => p !== current)];
+    : [current, ...Object.keys(PROVIDER_LABEL).filter((p) => p !== current && parsedKeysFor(p).length)];
   let lastError = null;
   for (const provider of order) {
     const model = provider === current ? activeModel() : modelForProvider(provider);

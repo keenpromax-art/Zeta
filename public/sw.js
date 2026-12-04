@@ -1,4 +1,4 @@
-const CACHE = 'zeta-v51';
+const CACHE = 'zeta-v53';
 const SHELL = ['/', '/index.html', '/manifest.json', '/icons/icon.svg', '/vendor/chartsheet.web.js'];
 
 self.addEventListener('install', (event) => {
@@ -14,19 +14,16 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.pathname.startsWith('/api/')) return;
-  if (event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request)
-        .then((response) => {
-          if (response.ok && (url.origin === self.location.origin || url.hostname === 'cdn.jsdelivr.net')) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(event.request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

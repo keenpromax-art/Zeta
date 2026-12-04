@@ -1,3 +1,5 @@
+import { rateLimited } from './rate-limit';
+
 interface Env {
   OPENROUTER_API_KEY?: string;
   NVIDIA_API_KEY?: string;
@@ -56,9 +58,12 @@ function jsonResponse(payload: unknown, status = 200): Response {
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
 
+  if (rateLimited(request)) return jsonResponse({ error: { message: 'Too many requests. Try again shortly.' } }, 429);
   let body: ChatRequestBody;
   try {
-    body = (await request.json()) as ChatRequestBody;
+    const raw = await request.text();
+    if (raw.length > 1_000_000) return jsonResponse({ error: { message: 'Request body is too large.' } }, 413);
+    body = JSON.parse(raw) as ChatRequestBody;
   } catch {
     return jsonResponse({ error: { message: 'Invalid JSON body.' } }, 400);
   }
@@ -86,7 +91,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     messages: body.messages,
     stream,
     temperature: typeof body.temperature === 'number' ? body.temperature : 0.4,
-    max_tokens: typeof body.max_tokens === 'number' ? Math.max(256, Math.min(body.max_tokens, 12000)) : 8000,
+    max_tokens: typeof body.max_tokens === 'number' ? Math.max(256, Math.min(body.max_tokens, 15000)) : 8000,
     ...(body.provider === 'openrouter' && body.reasoning?.effort ? { reasoning: { effort: body.reasoning.effort } } : {}),
   });
 

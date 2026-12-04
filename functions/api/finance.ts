@@ -1,3 +1,5 @@
+import { rateLimited } from './rate-limit';
+
 interface Env {
   [key: string]: string | undefined;
 }
@@ -544,12 +546,18 @@ async function handleFinance(body: FinanceRequestBody, env: Env): Promise<Respon
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request } = context;
+  if (rateLimited(request)) return jsonResponse({ error: { message: 'Too many requests. Try again shortly.' } }, 429);
   let body: FinanceRequestBody;
-  try { body = (await request.json()) as FinanceRequestBody; } catch { body = {}; }
+  try {
+    const raw = await request.text();
+    if (raw.length > 64_000) return jsonResponse({ error: { message: 'Request body is too large.' } }, 413);
+    body = JSON.parse(raw) as FinanceRequestBody;
+  } catch { body = {}; }
   return handleFinance(body, context.env);
 };
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
+  if (rateLimited(context.request, 60)) return jsonResponse({ error: { message: 'Too many requests. Try again shortly.' } }, 429);
   const url = new URL(context.request.url);
   const ticker = (url.searchParams.get('ticker') || '').trim().toUpperCase();
   const q = (url.searchParams.get('q') || '').trim();

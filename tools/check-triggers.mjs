@@ -144,6 +144,30 @@ if (typeof financeEntities === 'function') {
   console.warn('financeEntities not found in inline JS; skipping');
 }
 
+if (typeof parseModelCommand === 'function') {
+  for (const [word, expected] of [['two', 2], ['three', 3], ['four', 4], ['five', 5], ['six', 6]]) {
+    const r = parseModelCommand(`build a ${word} year dcf for apple`);
+    check(`model years "${word}"`, r && r.years === expected, true);
+  }
+}
+
+if (typeof parseFinanceCommand === 'function') {
+  const companies = ['reliance', 'infosys', 'apple', 'tcs', 'hdfc bank', 'jpmorgan chase', 'infy.ns', 'aapl'];
+  const phrases = ['financials', 'balance sheet', 'cash flow', 'income statement', 'quarterly results', 'stock price'];
+  const templates = [
+    (c, p) => `${p} of ${c}`,
+    (c, p) => `${c} ${p}`,
+    (c, p) => `pull up ${c} ${p}`,
+  ];
+  let generated = 0;
+  for (const c of companies) for (const p of phrases) for (const t of templates) {
+    const q = t(c, p);
+    generated += 1;
+    check(`generated:${q}`, Boolean(parseFinanceCommand(q)), true);
+  }
+  console.log(`Generated phrase matrix: ${generated} cases`);
+}
+
 if (failures) {
   console.error(failures + ' trigger regression(s) failed');
   process.exit(1);

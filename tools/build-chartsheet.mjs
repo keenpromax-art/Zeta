@@ -22,4 +22,5 @@ const patched = readFileSync(outFile, 'utf8')
   .replaceAll('generateAsync({type:"nodebuffer",compression:"DEFLATE"})', 'generateAsync({type:"uint8array",compression:"DEFLATE"})')
   .replaceAll('Buffer.isBuffer(t)?t:Buffer.from(t)', '(t instanceof Uint8Array||t instanceof ArrayBuffer)?t:new Uint8Array(t)')
   .replace('if(Buffer.isBuffer(t))return t;if(t instanceof Uint8Array||t instanceof ArrayBuffer)return Buffer.from(t);', 'if(t instanceof Uint8Array||t instanceof ArrayBuffer)return t;');
+if (patched.includes('generateAsync({type:"nodebuffer"')) throw new Error('chartsheet bundle still asks Buffer for output');
 writeFileSync(outFile, patched);

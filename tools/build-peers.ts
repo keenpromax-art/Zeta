@@ -91,10 +91,10 @@ function main(): void {
   const tickers = new Set(kept.map((r) => String(col(r, 'Ticker'))));
   console.log(`distinct tickers: ${tickers.size}  read ${((Date.now() - t0) / 1000).toFixed(0)}s`);
 
-  const out: Record<string, PeerRecord> = {};
+  const out: Record<string, PeerRecord> = Object.create(null);
   for (const r of kept) {
     const t = String(col(r, 'Ticker'));
-    if (t in out) continue;
+    if (Object.hasOwn(out, t)) continue;
 
     const rec: PeerRecord = {
       n: clip(col(r, 'Company'), 80),
